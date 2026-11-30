@@ -43,6 +43,7 @@ export interface AuthorProfile {
   onboarding_status: OnboardingStatus
   revision: number
   ready_for_achievement: boolean
+  display_name: string | null
   profession: string | null
   photo_id: string | null
   writing_sample: string | null
@@ -57,6 +58,7 @@ export interface AuthorProfile {
 
 export interface UpdateAuthorProfileRequest {
   revision: number
+  display_name?: string | null
   profession?: string | null
   writing_sample?: string | null
 }
@@ -135,6 +137,8 @@ export interface Achievement {
   transcript: string
   facts: Fact[]
   open_questions: OpenQuestion[]
+  suggested_title: string | null
+  occurred_on: string | null
   error: ErrorDetail | null
 }
 

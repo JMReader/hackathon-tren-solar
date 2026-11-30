@@ -38,6 +38,60 @@ const CODING = ["programé", "maqueté", "desarrollé", "implementé", "constru�
 const TECH = ["react", "figma", "python", "typescript", "javascript", "next.js", "node", "tailwind", "postgres", "supabase", "flutter"]
 const UNMEASURED = ["no medimos", "todavía no", "aún no", "sin métricas"]
 
+// Mirrors api/app/llm/fake.py: título derivado del objeto del primer verbo de
+// acción; fecha sólo si el relato menciona mes y año.
+const TITLE_VERBS_RE = new RegExp(
+  ["hicimos", "armamos", "creamos", "desarrollamos", "construimos", "lanzamos", "presentamos", "ganamos",
+   "hice", "armé", "creé", "construí", "desarrollé", "implementé", "lancé", "programé", "maqueté",
+   "diseñé", "rediseñé", "mejoré", "optimicé", "migré", "deployé", "testeé", "lideré", "organicé",
+   "documenté", "presenté", "escribí", "me encargué"]
+    .map((v) => `\\b${v}\\b`).join("|"),
+)
+const LEADING_WORDS = /^(?:(?:una?|unos|unas|el|la|los|las|todas|todos|mi|mis|de|del|en|con|para|por|que)\s+)+/i
+const MONTH_NUM: Record<string, string> = {
+  enero: "01", febrero: "02", marzo: "03", abril: "04", mayo: "05", junio: "06",
+  julio: "07", agosto: "08", septiembre: "09", setiembre: "09", octubre: "10",
+  noviembre: "11", diciembre: "12",
+}
+const MONTH_RE = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/
+const ISO_YM = /\b(20\d\d)[-/](0[1-9]|1[0-2])\b/
+const MY_ISO = /\b(0[1-9]|1[0-2])[-/](20\d\d)\b/
+
+function occurredOn(transcript: string): string | null {
+  let m = ISO_YM.exec(transcript)
+  if (m) return `${m[1]}-${m[2]}`
+  m = MY_ISO.exec(transcript)
+  if (m) return `${m[2]}-${m[1]}`
+  const low = transcript.toLowerCase()
+  const month = MONTH_RE.exec(low)
+  const year = /\b20\d\d\b/.exec(low)
+  return month && year ? `${year[0]}-${MONTH_NUM[month[1]]}` : null
+}
+
+const fit80 = (text: string) => {
+  if (text.length <= 80) return text
+  const head = text.slice(0, 77)
+  const cut = head.includes(" ") ? head.slice(0, head.lastIndexOf(" ")) : head
+  return `${cut.replace(/[ .,;:]+$/, "")}...`
+}
+const capitalize = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text)
+
+function suggestedTitle(sentences: string[]): string | null {
+  for (const sentence of sentences) {
+    const m = TITLE_VERBS_RE.exec(sentence.toLowerCase())
+    if (!m) continue
+    let obj = sentence.slice(m.index + m[0].length)
+    const cut = TITLE_VERBS_RE.exec(obj.toLowerCase())
+    if (cut) obj = obj.slice(0, cut.index)
+    obj = obj.split(/[:;]/, 1)[0]
+    obj = obj.replace(/^[\s.,;:!?]+|[\s.,;:!?]+$/g, "").replace(/[\s,;:]+(?:y|e)$/i, "")
+    obj = obj.replace(LEADING_WORDS, "").replace(/^[\s.,;:!?]+|[\s.,;:!?]+$/g, "")
+    if (obj.length < 3) continue
+    return capitalize(fit80(obj))
+  }
+  return sentences.length ? capitalize(fit80(sentences[0])) : null
+}
+
 function category(sentence: string): FactCategory | null {
   if (has(sentence, ["aprendí", "aprendimos", "entendí"])) return "learning"
   if (has(sentence, FIRST_PERSON)) return "role"
@@ -47,7 +101,12 @@ function category(sentence: string): FactCategory | null {
   return null
 }
 
-function extract(transcript: string): { facts: Fact[]; questions: OpenQuestion[] } {
+function extract(transcript: string): {
+  facts: Fact[]
+  questions: OpenQuestion[]
+  suggestedTitle: string | null
+  occurredOn: string | null
+} {
   const sentences = transcript
     .split(/(?<=[.!?])\s+|\n+/)
     .map((s) => s.trim().replace(/\.$/, ""))
@@ -69,7 +128,7 @@ function extract(transcript: string): { facts: Fact[]; questions: OpenQuestion[]
     questions.push({ id: `q_${questions.length + 1}`, field: "impact", question: "Indicaste que todavía no hay métricas. ¿Querés destacar algún problema concreto que resolvía?" })
   if (!roles.length)
     questions.push({ id: `q_${questions.length + 1}`, field: "role", question: "¿Cuál fue tu contribución concreta dentro del equipo?" })
-  return { facts, questions }
+  return { facts, questions, suggestedTitle: suggestedTitle(sentences), occurredOn: occurredOn(transcript) }
 }
 
 function draftBody(platform: Platform, facts: Fact[]): string {
@@ -144,7 +203,7 @@ export async function createAchievement(request: Request): Promise<Response> {
     return apiError(400, "missing_input", "Se necesita `text` de al menos 10 caracteres.")
 
   const transcript = audio ? [DEFAULT_TRANSCRIPT, text].filter(Boolean).join(" ") : text
-  const { facts, questions } = extract(transcript)
+  const { facts, questions, suggestedTitle: title, occurredOn } = extract(transcript)
   const achievement: Achievement = {
     id: id("ach"),
     input_type: inputType,
@@ -154,6 +213,8 @@ export async function createAchievement(request: Request): Promise<Response> {
     transcript,
     facts,
     open_questions: questions,
+    suggested_title: title,
+    occurred_on: occurredOn,
     error: null,
   }
   store.achievements.set(achievement.id, { owner: s.id, value: achievement, updatedAt: Date.now() })

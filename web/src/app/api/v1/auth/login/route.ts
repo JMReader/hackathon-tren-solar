@@ -27,7 +27,7 @@ async function createSessionWithProfile(displayName: string): Promise<
       },
       body: JSON.stringify({
         revision: 1,
-        profession: displayName,
+        display_name: displayName,
       }),
     })
     return { session_id: sessionId, display_name: displayName }

@@ -5,7 +5,7 @@ import type { PortfolioItem, PortfolioRecord } from "@/portfolio/portfolio-api"
 import type { PublicPortfolio } from "@/portfolio/types"
 import type { Achievement } from "./types"
 import { findOwnedAchievement } from "./mock-achievements"
-import { apiError, requireSession } from "./mock-store"
+import { apiError, findSession, requireSession } from "./mock-store"
 
 type Session = Exclude<ReturnType<typeof requireSession>, Response>
 type Row = Omit<PortfolioRecord, "has_cv" | "public_url"> & { owner: string }
@@ -39,6 +39,8 @@ function validate(s: Session, body: Partial<Row>): Response | null {
   }
   if (body.display_name !== undefined && (body.display_name.length < 2 || body.display_name.length > 60))
     return apiError(422, "validation_error", "El nombre tiene que tener entre 2 y 60 caracteres")
+  if (body.headline !== undefined && body.headline !== null && body.headline.length > 120)
+    return apiError(422, "validation_error", "La bajada no puede superar 120 caracteres")
   if (body.items !== undefined) {
     if (body.items.length < 1 || body.items.length > 12) return apiError(422, "validation_error", "Entre 1 y 12 logros")
     for (const item of body.items) {
@@ -98,21 +100,32 @@ export function getCurrentPortfolio(request: Request): Response {
 
 type AddOutcome = "created" | "added" | "already_present" | "cv_required" | "full"
 
+/** suggested_title de la extracción si existe; si no, el primer hecho recortado. */
+function itemTitle(achievement: Achievement): string {
+  const suggested = achievement.suggested_title?.trim() ?? ""
+  if (suggested.length >= 3) return suggested.slice(0, 80)
+  const first = achievement.facts[0]?.text.trim() ?? ""
+  return first.length < 3 ? "Mi logro" : first.length > 80 ? `${first.slice(0, 77)}...` : first
+}
+
 /** Mirrors PortfolioService.add_achievement. */
 export function addApprovedToPortfolio(s: Session, achievement: Achievement): AddOutcome {
   if (!s.cvDocument) return "cv_required"
-  const first = achievement.facts[0]?.text.trim() ?? ""
-  const title = first.length < 3 ? "Mi logro" : first.length > 80 ? `${first.slice(0, 77)}...` : first
-  const item: PortfolioItem = { achievement_id: achievement.id, title, occurred_on: null, show_photo: true }
+  const item: PortfolioItem = {
+    achievement_id: achievement.id,
+    title: itemTitle(achievement),
+    occurred_on: achievement.occurred_on ?? null,
+    show_photo: true,
+  }
   const row = latestOf(s)
   if (!row) {
-    const profession = s.profession?.trim() ?? ""
+    const name = s.displayName?.trim() ?? ""
     const created: Row = {
       owner: s.id,
       id: `pf_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`,
       status: "draft",
       revision: 1,
-      display_name: profession.length >= 2 ? profession.slice(0, 60) : "Tu portfolio",
+      display_name: name.length >= 2 ? name.slice(0, 60) : "Tu portfolio",
       headline: null,
       items: [item],
       template_id: "esencial",
@@ -193,25 +206,29 @@ export async function publishPortfolio(request: Request, id: string): Promise<Re
   for (let n = 2; [...store.portfolios.values()].some((p) => p.slug === slug && p.id !== row.id); n++)
     slug = `${slugify(row.display_name).slice(0, 56)}-${n}`
   const now = new Date().toISOString()
+  const mediaUrl = (photoId: string | null) => (photoId ? `/api/v1/p/${slug}/media/${photoId}` : null)
   store.published.set(slug, {
     slug,
     display_name: row.display_name,
     headline: row.headline ?? s.profession,
-    photo_url: null,
+    photo_url: mediaUrl(s.photoId),
     template_id: row.template_id,
     palette: findPalette(row.palette_id)!,
-    cv_url: null,
+    cv_url: row.cv_downloadable && s.cvDocument ? `/api/v1/p/${slug}/cv` : null,
     published_at: now,
-    items: row.items.map((item) => ({
-      title: item.title,
-      occurred_on: item.occurred_on,
-      photo_url: null,
-      facts: (findOwnedAchievement(s.id, item.achievement_id)?.facts ?? []).map((f) => ({
-        category: f.category ?? undefined,
-        text: f.text,
-        source: f.source,
-      })),
-    })),
+    items: row.items.map((item) => {
+      const ach = findOwnedAchievement(s.id, item.achievement_id)
+      return {
+        title: item.title,
+        occurred_on: item.occurred_on,
+        photo_url: item.show_photo ? mediaUrl(ach?.photo_id ?? null) : null,
+        facts: (ach?.facts ?? []).map((f) => ({
+          category: f.category ?? undefined,
+          text: f.text,
+          source: f.source,
+        })),
+      }
+    }),
   })
   Object.assign(row, { status: "published", slug, published_revision: row.revision, published_at: now })
   return Response.json(toRecord(row, s))
@@ -231,4 +248,27 @@ export function unpublishPortfolio(request: Request, id: string): Response {
 /** Public snapshot for /p/[slug] when there is no PORTFOLIO_API_URL. */
 export function findMockPublicPortfolio(slug: string): PublicPortfolio | null {
   return store.published.get(slug) ?? null
+}
+
+function snapshotMediaIds(snapshot: PublicPortfolio): Set<string> {
+  const allowed = new Set<string>()
+  if (snapshot.photo_url) allowed.add(snapshot.photo_url.split("/").at(-1)!)
+  for (const item of snapshot.items) {
+    if (item.photo_url) allowed.add(item.photo_url.split("/").at(-1)!)
+  }
+  return allowed
+}
+
+/** Mirrors PortfolioService.get_public_media: only media referenced by the snapshot. */
+export function publicMediaId(slug: string, mediaId: string): boolean {
+  const snapshot = store.published.get(slug)
+  return Boolean(snapshot && snapshotMediaIds(snapshot).has(mediaId))
+}
+
+/** Mirrors PortfolioService.get_public_cv. */
+export function publicCvId(slug: string): string | null {
+  const row = [...store.portfolios.values()].find((p) => p.slug === slug && p.status === "published")
+  const snapshot = store.published.get(slug)
+  if (!row || !row.cv_downloadable || !snapshot?.cv_url) return null
+  return findSession(row.owner)?.cvDocument?.cv_id ?? null
 }

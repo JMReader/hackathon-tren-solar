@@ -1,4 +1,4 @@
-import { CvLink, FactOrigin, MadeWith, OriginLegend } from "../parts"
+import { CvLink, FactOrigin, ItemPhoto, MadeWith, OriginLegend } from "../parts"
 import { monthAndYear } from "../theme"
 import { TemplateShell, type TemplateProps } from "./shell"
 
@@ -28,6 +28,7 @@ export function Recorrido({ portfolio }: TemplateProps) {
                 </p>
                 <div>
                   <h2 className="text-[1.625rem] leading-[1.15] font-semibold tracking-[-0.02em] text-balance">{item.title}</h2>
+                  <ItemPhoto url={item.photo_url} title={item.title} className="mt-5 aspect-[4/3] w-full max-w-[22rem] rounded-xl" />
                   <ul className="mt-5 flex max-w-[62ch] flex-col gap-3.5">
                     {item.facts.map((fact) => (
                       <li key={fact.text} className="flex gap-3 text-[17px] leading-relaxed text-pretty">

@@ -35,7 +35,7 @@ function UserChip() {
         )}
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-sm text-inverse">{profile?.profession ?? "Tu perfil"}</span>
+        <span className="block truncate text-sm text-inverse">{profile?.display_name ?? profile?.profession ?? "Tu perfil"}</span>
         <span className="block text-xs text-on-dark-muted">Sesión anónima · 24 h</span>
       </span>
     </div>

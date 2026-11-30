@@ -109,6 +109,7 @@ export function useUpdateProfile(sessionId: string | undefined) {
   return useMutation({
     scope: profileScope(sessionId),
     mutationFn: (patch: {
+      display_name?: string | null
       profession?: string | null
       writing_sample?: string | null
     }) => {

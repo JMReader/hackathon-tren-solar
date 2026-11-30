@@ -14,7 +14,7 @@ export function paletteStyle(palette: Palette): CSSProperties {
   } as CSSProperties
 }
 
-const months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+export const months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 export function formatOccurredOn(value: string | null) {
   if (!value) return null
