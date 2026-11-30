@@ -776,7 +776,7 @@ function SocialCard({
         <div className="mt-auto">
           <Button
             variant="outline"
-            size="sm"
+            size="lg"
             disabled={connect.isPending}
             onClick={async () => {
               await beforeConnect()

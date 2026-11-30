@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx2
 import pytest
-from conftest import NOW
+from social.tests.conftest import NOW
 from social.linkedin import LinkedInAdapter, LinkedInConfig
 from social.models import Connection, OutcomeKind, Platform, PublishableDraft, PublishableMedia
 from social.ports import OAuthError

@@ -246,16 +246,19 @@ export function useDraftPublications(draftId: string | undefined, sessionId: str
   })
 }
 
-export function usePublishDraft(draft: Draft) {
+export function usePublishDraft(draft: Draft | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      apiFetch<Publication>(`/drafts/${draft.id}/publications`, {
+    mutationFn: () => {
+      if (!draft) throw new Error("Borrador todavía no cargado")
+      return apiFetch<Publication>(`/drafts/${draft.id}/publications`, {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
         json: { draft_revision: draft.revision, confirm_publish: true },
-      }),
+      })
+    },
     onSuccess: (publication) => {
+      if (!draft) return
       queryClient.setQueryData(publicationsKey(draft.id), (old: Publication[] | undefined) => [
         publication,
         ...(old ?? []),
@@ -263,7 +266,7 @@ export function usePublishDraft(draft: Draft) {
       void queryClient.invalidateQueries({ queryKey: publicationsKey(draft.id) })
     },
     onError: () => {
-      void queryClient.invalidateQueries({ queryKey: publicationsKey(draft.id) })
+      if (draft) void queryClient.invalidateQueries({ queryKey: publicationsKey(draft.id) })
     },
   })
 }

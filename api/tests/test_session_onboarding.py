@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 
-from conftest import (PNG_BYTES, TRANSCRIPT, WRITING_SAMPLE, approve, fixture,
+from tests.conftest import (PNG_BYTES, TRANSCRIPT, WRITING_SAMPLE, approve, fixture,
                       upload_photo)
 
 

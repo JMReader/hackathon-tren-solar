@@ -95,6 +95,12 @@ export function findOwnedAchievement(sessionId: string, achievementId: string): 
   return found && found.owner === sessionId ? found.value : null
 }
 
+/** Used by the publications mock: drafts of a session, by id. */
+export function findOwnedDraft(sessionId: string, draftId: string): Draft | null {
+  const found = store.drafts.get(draftId)
+  return found && found.owner === sessionId ? found.value : null
+}
+
 export function listAchievements(request: Request): Response {
   const s = requireSession(request)
   if (s instanceof Response) return s
