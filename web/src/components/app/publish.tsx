@@ -219,16 +219,18 @@ function PublishAll({
       publications,
       connect,
       connected: connection.data?.can_publish_text === true,
+      connectable: connection.data?.status !== "access_unavailable",
       succeeded,
       failed: !succeeded && latest?.status === "failed",
       inFlight: publish[platform].isPending || latest?.status === "publishing",
     }
   })
   const pending = nets.filter((n) => n.connected && !n.succeeded)
-  const blocked = nets.filter((n) => !n.connected && !n.succeeded)
+  const blocked = nets.filter((n) => !n.connected && !n.succeeded && n.connectable)
+  const unavailable = nets.filter((n) => !n.connected && !n.succeeded && !n.connectable)
   const anyInFlight = nets.some((n) => n.inFlight)
   const connectionsReady = connLinkedin.data !== undefined && connX.data !== undefined
-  if ((pending.length === 0 && blocked.length === 0) || !connectionsReady) return null
+  if ((pending.length === 0 && blocked.length === 0 && unavailable.length === 0) || !connectionsReady) return null
 
   const fire = () =>
     pending.forEach((n) =>
@@ -254,13 +256,15 @@ function PublishAll({
                   ? " · falló"
                   : n.connected
                     ? " · lista"
-                    : " · sin conectar"}
+                    : n.connectable
+                      ? " · sin conectar"
+                      : " · no disponible"}
           </Badge>
         ))}
       </div>
       <p className="text-[13px] leading-relaxed text-ink-muted">
-        Cada red confirma por su lado: si una falla, la otra no se traba. Si alguna no está conectada, abajo podés
-        copiar el texto y descargar la foto.
+        Cada red confirma por su lado: si una falla, la otra no se traba. Si alguna no está conectada o no permite
+        publicar desde la app, abajo podés copiar el texto y descargar la foto.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {ctaLabel && (
