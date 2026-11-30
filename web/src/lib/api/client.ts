@@ -91,3 +91,16 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
   if (!text) return undefined as T
   return JSON.parse(text) as T
 }
+
+/** GET de binario con la sesión adjunta: un <a href> no puede mandar X-Session-Id. */
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  const headers = new Headers()
+  const sessionId = getSessionId()
+  if (sessionId) headers.set("X-Session-Id", sessionId)
+  const res = await fetch(`${BASE_URL}${path}`, { headers })
+  if (!res.ok) {
+    const payload: unknown = await res.json().catch(() => null)
+    throw new ApiRequestError(res.status, payload)
+  }
+  return res.blob()
+}

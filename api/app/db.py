@@ -99,6 +99,8 @@ class Store:
                     template_id TEXT NOT NULL,
                     palette_id TEXT NOT NULL,
                     cv_downloadable INTEGER NOT NULL DEFAULT 0,
+                    cv_ats_snapshot TEXT,
+                    cv_ats_approved_at TEXT,
                     slug TEXT UNIQUE,
                     published_revision INTEGER,
                     published_snapshot TEXT,
@@ -202,6 +204,11 @@ class Store:
             for col in ("province", "country"):
                 if col not in es_cols:
                     conn.execute(f"ALTER TABLE employer_searches ADD COLUMN {col} TEXT")
+        pf_cols = {row[1] for row in conn.execute("PRAGMA table_info(portfolios)")}
+        if pf_cols:
+            for col in ("cv_ats_snapshot", "cv_ats_approved_at"):
+                if col not in pf_cols:
+                    conn.execute(f"ALTER TABLE portfolios ADD COLUMN {col} TEXT")
 
     def _conn(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
@@ -458,13 +465,15 @@ class Store:
             conn.execute(
                 """INSERT OR REPLACE INTO portfolios
                    (id,session_id,status,revision,display_name,headline,items,
-                    template_id,palette_id,cv_downloadable,slug,published_revision,
+                    template_id,palette_id,cv_downloadable,cv_ats_snapshot,
+                    cv_ats_approved_at,slug,published_revision,
                     published_snapshot,published_at,created_at,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     row["id"], row["session_id"], row["status"], row["revision"],
                     row["display_name"], row["headline"], row["items"],
                     row["template_id"], row["palette_id"], row["cv_downloadable"],
+                    row.get("cv_ats_snapshot"), row.get("cv_ats_approved_at"),
                     row["slug"], row["published_revision"], row["published_snapshot"],
                     row["published_at"], row["created_at"], row["updated_at"],
                 ),

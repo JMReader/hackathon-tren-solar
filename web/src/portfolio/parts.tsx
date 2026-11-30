@@ -89,7 +89,7 @@ export function CvLink({ portfolio, className, ...props }: { portfolio: PublicPo
       {...props}
     >
       <FileDown aria-hidden className="size-4" />
-      Descargar CV
+      Descargar CV (ATS)
     </a>
   )
 }

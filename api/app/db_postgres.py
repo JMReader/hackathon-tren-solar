@@ -331,9 +331,10 @@ class PostgresStore:
             conn.execute(
                 """INSERT INTO portfolios
                    (id,session_id,status,revision,display_name,headline,items,
-                    template_id,palette_id,cv_downloadable,slug,published_revision,
+                    template_id,palette_id,cv_downloadable,cv_ats_snapshot,
+                    cv_ats_approved_at,slug,published_revision,
                     published_snapshot,published_at,created_at,updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                    ON CONFLICT (id) DO UPDATE SET
                     session_id=EXCLUDED.session_id,
                     status=EXCLUDED.status,
@@ -344,6 +345,8 @@ class PostgresStore:
                     template_id=EXCLUDED.template_id,
                     palette_id=EXCLUDED.palette_id,
                     cv_downloadable=EXCLUDED.cv_downloadable,
+                    cv_ats_snapshot=EXCLUDED.cv_ats_snapshot,
+                    cv_ats_approved_at=EXCLUDED.cv_ats_approved_at,
                     slug=EXCLUDED.slug,
                     published_revision=EXCLUDED.published_revision,
                     published_snapshot=EXCLUDED.published_snapshot,
@@ -353,6 +356,7 @@ class PostgresStore:
                     row["id"], row["session_id"], row["status"], row["revision"],
                     row["display_name"], row["headline"], row["items"],
                     row["template_id"], row["palette_id"], bool(row["cv_downloadable"]),
+                    row.get("cv_ats_snapshot"), row.get("cv_ats_approved_at"),
                     row["slug"], row["published_revision"], row["published_snapshot"],
                     row["published_at"], row["created_at"], row["updated_at"],
                 ),

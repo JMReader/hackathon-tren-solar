@@ -75,3 +75,40 @@ export function publishPortfolio(id: string, revision: number) {
     json: { revision, confirm_public: true },
   })
 }
+
+// --- CV en formato ATS (issue #40) ---
+
+export type CvAtsStatus = "no_cv" | "unreadable" | "ready"
+
+export type CvAtsSection = { title: string; paragraphs: string[] }
+
+export type CvAtsDocument = {
+  name: string
+  headline: string | null
+  sections: CvAtsSection[]
+}
+
+export type CvAtsPreview = {
+  status: CvAtsStatus
+  approved: boolean
+  approved_at: string | null
+  stale: boolean
+  message: string | null
+  cv: CvAtsDocument | null
+  pdf_url: string | null
+}
+
+/** Vista previa del CV ATS de la sesión, o null si todavía no hay portfolio. */
+export async function fetchCvAtsPreview(): Promise<CvAtsPreview | null> {
+  try {
+    return await apiFetch<CvAtsPreview>("/portfolios/current/cv-ats")
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null
+    throw error
+  }
+}
+
+/** Congela el CV ATS actual como aprobado y habilita su descarga pública. */
+export function approveCvAts() {
+  return apiFetch<CvAtsPreview>("/portfolios/current/cv-ats/approve", { method: "POST" })
+}

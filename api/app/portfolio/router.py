@@ -7,6 +7,7 @@ from ..session_service import SessionService
 from .models import (
     AddPortfolioItemRequest,
     CreatePortfolioRequest,
+    CvAtsPreview,
     Portfolio,
     ProInterestRequest,
     PublicPortfolio,
@@ -43,6 +44,18 @@ def create_portfolio_router(
     @router.post("/portfolios/current/items", tags=["portfolio"])
     def add_current_item(session_id: SessionHeader, req: AddPortfolioItemRequest) -> Portfolio:
         return service.add_to_current(session_id, req.achievement_id)
+
+    @router.get("/portfolios/current/cv-ats", tags=["portfolio"])
+    def get_cv_ats(session_id: SessionHeader) -> CvAtsPreview:
+        return service.get_cv_ats(session_id)
+
+    @router.get("/portfolios/current/cv-ats/pdf", tags=["portfolio"])
+    def get_cv_ats_pdf(session_id: SessionHeader) -> Response:
+        return service.get_cv_ats_pdf(session_id)
+
+    @router.post("/portfolios/current/cv-ats/approve", tags=["portfolio"])
+    def approve_cv_ats(session_id: SessionHeader) -> CvAtsPreview:
+        return service.approve_cv_ats(session_id)
 
     @router.get("/portfolios/{portfolio_id}", tags=["portfolio"])
     def get_portfolio(session_id: SessionHeader, portfolio_id: str) -> Portfolio:
