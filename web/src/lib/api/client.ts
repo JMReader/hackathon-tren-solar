@@ -48,12 +48,21 @@ export function clearSessionId() {
 
 /** Raw file from the API (e.g. a private photo), with the session header. */
 export async function apiBlob(path: string): Promise<Blob> {
-  const headers = new Headers()
-  const sessionId = getSessionId()
-  if (sessionId) headers.set("X-Session-Id", sessionId)
+  const headers = await withCredentials(new Headers())
   const res = await fetch(`${BASE_URL}${path}`, { headers })
   if (!res.ok) throw new ApiRequestError(res.status, null)
   return res.blob()
+}
+
+/** Credenciales de la API: Bearer de Supabase si hay sesión; si no, X-Session-Id. */
+async function withCredentials(headers: Headers): Promise<Headers> {
+  const token = await getAccessToken()
+  if (token) headers.set("Authorization", `Bearer ${token}`)
+  else {
+    const sessionId = getSessionId()
+    if (sessionId) headers.set("X-Session-Id", sessionId)
+  }
+  return headers
 }
 
 type ApiInit = Omit<RequestInit, "body"> & {
@@ -64,14 +73,7 @@ type ApiInit = Omit<RequestInit, "body"> & {
 
 export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, formData, headers, body: initBody, ...rest } = init
-  const merged = new Headers(headers)
-  const token = await getAccessToken()
-  if (token) {
-    merged.set("Authorization", `Bearer ${token}`)
-  } else {
-    const sessionId = getSessionId()
-    if (sessionId) merged.set("X-Session-Id", sessionId)
-  }
+  const merged = await withCredentials(new Headers(headers))
 
   let body = initBody
   if (json !== undefined) {
@@ -94,9 +96,7 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
 
 /** GET de binario con la sesión adjunta: un <a href> no puede mandar X-Session-Id. */
 export async function apiFetchBlob(path: string): Promise<Blob> {
-  const headers = new Headers()
-  const sessionId = getSessionId()
-  if (sessionId) headers.set("X-Session-Id", sessionId)
+  const headers = await withCredentials(new Headers())
   const res = await fetch(`${BASE_URL}${path}`, { headers })
   if (!res.ok) {
     const payload: unknown = await res.json().catch(() => null)
