@@ -9,6 +9,7 @@ import { SocialSync } from "@/components/social-sync"
 import { useProfile, useSessionId } from "@/lib/api/hooks"
 import { getAccountName, signOut as forgetLocal } from "@/lib/api/client"
 import { getSession, isSupabaseAuth, signOut as signOutSupabase } from "@/lib/auth/supabase"
+import { ENABLE_OFFERS } from "@/lib/features"
 import { usePhotoUrl } from "@/lib/use-photo-url"
 import { useIsClient } from "@/lib/use-is-client"
 import { cn } from "@/lib/utils"
@@ -19,7 +20,9 @@ const NAV: NavItem[] = [
   { href: "/app", label: "Inicio", short: "Inicio", icon: House, match: (p) => p === "/app" },
   { href: "/app/crear", label: "Crear post", short: "Crear", icon: Mic, match: (p) => p.startsWith("/app/crear") },
   { href: "/app/portfolio", label: "Portfolio", short: "Portfolio", icon: LayoutTemplate, match: (p) => p.startsWith("/app/portfolio") },
-  { href: "/app/ofertas", label: "Ofertas", short: "Ofertas", icon: BriefcaseBusiness, match: (p) => p.startsWith("/app/ofertas") },
+  ...(ENABLE_OFFERS
+    ? [{ href: "/app/ofertas", label: "Ofertas", short: "Ofertas", icon: BriefcaseBusiness, match: (p: string) => p.startsWith("/app/ofertas") }]
+    : []),
   { href: "/onboarding", label: "Mi perfil", short: "Perfil", icon: UserRound, match: (p) => p.startsWith("/onboarding") },
 ]
 
@@ -52,7 +55,7 @@ function UserChip() {
   const detail = isSupabaseAuth()
     ? (authSession?.user.email ?? "Tu cuenta")
     : account
-      ? "Cuenta de demo"
+      ? "Cuenta del equipo"
       : "Sesión anónima · 24 h"
   return (
     <div className="flex flex-col gap-3">
@@ -128,7 +131,10 @@ function BottomNav({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Secciones"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-40 grid border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden",
+        NAV.length === 5 ? "grid-cols-5" : "grid-cols-4",
+      )}
     >
       {NAV.map((item) => {
         const active = item.match(pathname)

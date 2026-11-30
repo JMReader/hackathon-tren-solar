@@ -1,4 +1,6 @@
 // Landing copy. Brand name is a working name: the team has not decided it yet.
+import { ENABLE_OFFERS } from "@/lib/features"
+
 export const BRAND = {
   name: "chambeAR",
   tagline: "Tu talento puede llegar más lejos sin que tengas que irte.",
@@ -61,7 +63,9 @@ export const STEPS = [
     n: "04",
     label: "Conectá",
     title: "Tu portfolio crece. Las oportunidades llegan.",
-    body: "Cada logro aprobado actualiza tu portfolio y nos ayuda a sugerirte ofertas alineadas a lo que sabés hacer.",
+    body: ENABLE_OFFERS
+      ? "Cada logro aprobado actualiza tu portfolio y nos ayuda a sugerirte ofertas alineadas a lo que sabés hacer."
+      : "Cada logro aprobado actualiza tu portfolio y suma evidencia pública de lo que sabés hacer.",
   },
 ] as const;
 

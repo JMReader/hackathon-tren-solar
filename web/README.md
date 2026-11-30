@@ -10,6 +10,17 @@ PORTFOLIO_API_URL=http://localhost:8000/api/v1
 
 Sin esa variable, las páginas públicas usan los datos de `src/portfolio/demo.ts`.
 
+## Feature flags (v1)
+
+Los módulos con datos de ejemplo están apagados por defecto. Para demos internas, definí en `.env.local` o en las variables de entorno del deploy:
+
+```bash
+NEXT_PUBLIC_ENABLE_OFFERS=true     # /app/ofertas
+NEXT_PUBLIC_ENABLE_EMPLOYERS=true  # /empresas
+```
+
+Con los flags apagados, esas rutas muestran una pantalla de «próximamente» y sus enlaces se ocultan de la navegación.
+
 ## Getting Started
 
 First, run the development server:
