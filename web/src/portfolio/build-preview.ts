@@ -54,6 +54,8 @@ export function buildEditorPreview(
 }
 
 export function defaultAchievementTitle(achievement: Achievement): string {
+  const suggested = achievement.suggested_title?.trim()
+  if (suggested && suggested.length >= 3) return suggested.slice(0, 80)
   const text = achievement.facts[0]?.text?.trim()
   if (!text) return "Mi logro"
   const title = text[0].toLocaleUpperCase("es-AR") + text.slice(1)

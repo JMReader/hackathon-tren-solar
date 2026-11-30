@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useSyncExternalStore } from "react"
 import { toast } from "@/components/ui/toast"
 import { achievementsIndex, type AchievementEntry } from "@/lib/achievements-index"
-import { addCurrentPortfolioItem, fetchCurrentPortfolio } from "@/portfolio/portfolio-api"
+import { addCurrentPortfolioItem, fetchCurrentPortfolio, updatePortfolio } from "@/portfolio/portfolio-api"
 import { ApiRequestError, apiFetch } from "./client"
 import type { Achievement, ApiError, AssistedShare, Draft, Fact, GenerateDraftsResponse, Platform, Publication } from "./types"
 
@@ -109,11 +109,22 @@ export function useStoredPortfolio(sessionId: string | undefined, enabled = true
   })
 }
 
-/** The person chose to add this approved achievement to their portfolio. */
+/** The person chose to add this approved achievement to their portfolio.
+ *  The add endpoint only takes the id, so an edited title/date lands via PATCH afterwards. */
 export function useAddToPortfolio(achievementId: string, sessionId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => addCurrentPortfolioItem(achievementId),
+    mutationFn: async (meta: { title: string; occurred_on: string } = { title: "", occurred_on: "" }) => {
+      const portfolio = await addCurrentPortfolioItem(achievementId)
+      const item = portfolio.items.find((i) => i.achievement_id === achievementId)
+      if (!item) return portfolio
+      const next = { ...item, title: meta.title.trim() || item.title, occurred_on: meta.occurred_on || null }
+      if (next.title === item.title && next.occurred_on === item.occurred_on) return portfolio
+      return updatePortfolio(portfolio.id, {
+        revision: portfolio.revision,
+        items: portfolio.items.map((i) => (i.achievement_id === achievementId ? next : i)),
+      })
+    },
     onSuccess: (portfolio) => {
       queryClient.setQueryData(["portfolio-summary", sessionId], portfolio)
       void queryClient.invalidateQueries({ queryKey: ["portfolio-draft"] })

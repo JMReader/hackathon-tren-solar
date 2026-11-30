@@ -229,6 +229,16 @@ export async function updateProfile(
       "La profesión necesita al menos 2 caracteres",
     )
   if (
+    body.display_name !== undefined &&
+    body.display_name !== null &&
+    (body.display_name.length < 2 || body.display_name.length > 60)
+  )
+    return apiError(
+      400,
+      "display_name_invalid",
+      "El nombre tiene que tener entre 2 y 60 caracteres",
+    )
+  if (
     typeof body.writing_sample === "string" &&
     body.writing_sample.length < 20 &&
     !hasSamplePosts(s)
