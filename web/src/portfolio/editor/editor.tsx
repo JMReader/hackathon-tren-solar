@@ -1,20 +1,24 @@
 "use client"
 
-import { ExternalLink, Globe, Lock, Monitor, Palette as PaletteIcon, Smartphone } from "lucide-react"
+import { CircleAlert, ExternalLink, Globe, Lock, Monitor, Palette as PaletteIcon, Smartphone } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonStyles } from "@/components/ui/button"
 import { Radio, RadioGroup } from "@/components/ui/radio"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { apiErrorMessage } from "@/lib/api/achievements"
+import { ApiRequestError } from "@/lib/api/client"
 import { cn } from "@/lib/utils"
 import { findPalette, findTemplate, palettes, templates } from "../catalog"
+import type { PortfolioItem, PortfolioRecord } from "../portfolio-api"
 import { PortfolioView } from "../templates"
 import { paletteStyle } from "../theme"
 import type { Palette, PortfolioTemplate, PublicPortfolio } from "../types"
 import { CvAtsPanel } from "./cv-ats"
+import { ContentEditor, type EditableItem } from "./content-editor"
 import { ProDoor, type ProDoorRequest } from "./pro-door"
 import { TemplateThumbnail } from "./thumbnails"
 
@@ -139,6 +143,10 @@ type PortfolioEditorProps = {
   isDemo?: boolean
   publicSlug?: string | null
   hasCv?: boolean
+  /** The persisted draft; enables the content editor. `items` carries preview-only extras. */
+  draft?: { record: PortfolioRecord; items: EditableItem[] }
+  headlinePlaceholder?: string
+  onDraftChange?: (patch: { display_name?: string; headline?: string | null; items?: PortfolioItem[] }) => Promise<void>
   onTemplateChange?: (templateId: string) => Promise<void>
   onPaletteChange?: (paletteId: string) => Promise<void>
   onCvDownloadableChange?: (value: boolean) => Promise<void>
@@ -149,11 +157,57 @@ type PortfolioEditorProps = {
   outdatedSlug?: string | null
 }
 
+const sameItems = (a: PortfolioItem[], b: PortfolioItem[]) =>
+  a.length === b.length &&
+  a.every(
+    (it, i) =>
+      it.achievement_id === b[i].achievement_id &&
+      it.title === b[i].title &&
+      it.occurred_on === b[i].occurred_on &&
+      it.show_photo === b[i].show_photo,
+  )
+
+const sameRecord = (a: PortfolioRecord, b: PortfolioRecord) =>
+  a.display_name === b.display_name &&
+  a.headline === b.headline &&
+  a.template_id === b.template_id &&
+  a.palette_id === b.palette_id &&
+  a.cv_downloadable === b.cv_downloadable &&
+  sameItems(a.items, b.items)
+
+const stripItem = (item: EditableItem): PortfolioItem => ({
+  achievement_id: item.achievement_id,
+  title: item.title,
+  occurred_on: item.occurred_on,
+  show_photo: item.show_photo,
+})
+
+function restoreItems(saved: PortfolioItem[], current: EditableItem[]): EditableItem[] {
+  const extras = new Map(current.map((it) => [it.achievement_id, it]))
+  return saved.map(
+    (it) =>
+      extras.get(it.achievement_id) ?? { ...it, has_photo: false, photo_url: null, facts: [] },
+  )
+}
+
+function saveErrorToast(error: unknown, fallback: string) {
+  if (error instanceof ApiRequestError && error.status === 409) {
+    toast.error("Tu portfolio cambió desde otra parte", {
+      description: "Recargamos la última versión. Volvé a aplicar tu cambio.",
+    })
+    return
+  }
+  toast.error(fallback, { description: apiErrorMessage(error, "Revisá tu conexión e intentá de nuevo.") })
+}
+
 export function PortfolioEditor({
   portfolio,
   isDemo = false,
   publicSlug = null,
   hasCv = false,
+  draft,
+  headlinePlaceholder,
+  onDraftChange,
   onTemplateChange,
   onPaletteChange,
   onCvDownloadableChange,
@@ -171,19 +225,56 @@ export function PortfolioEditor({
     setPrevCvUrl(portfolio.cv_url)
     setCvDownloadable(portfolio.cv_url !== null)
   }
+  const [name, setNameState] = useState(draft?.record.display_name ?? portfolio.display_name)
+  const [headline, setHeadlineState] = useState(draft?.record.headline ?? portfolio.headline ?? "")
+  const [items, setItemsState] = useState<EditableItem[]>(draft?.items ?? [])
+  // Same-event saves (reorder, remove, undo) read this ref, not the states queued above.
+  const draftRef = useRef({ name, headline, items })
+  const setName = (v: string) => { draftRef.current.name = v; setNameState(v) }
+  const setHeadline = (v: string) => { draftRef.current.headline = v; setHeadlineState(v) }
+  const setItems = (next: EditableItem[] | ((prev: EditableItem[]) => EditableItem[])) => {
+    const value = typeof next === "function" ? next(draftRef.current.items) : next
+    draftRef.current.items = value
+    setItemsState(value)
+  }
+  const savedRef = useRef<PortfolioRecord | null>(draft?.record ?? null)
   const [device, setDevice] = useState<Device>("desktop")
   const [proDoor, setProDoor] = useState<ProDoorRequest | null>(null)
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
+
+  // A record that differs from what we saved means it changed elsewhere: adopt it.
+  useEffect(() => {
+    const record = draft?.record
+    const saved = savedRef.current
+    if (!record || !saved || sameRecord(record, saved)) return
+    savedRef.current = record
+    setName(record.display_name)
+    setHeadline(record.headline ?? "")
+    setItems(draft!.items)
+    setTemplateId(record.template_id)
+    setPaletteId(record.palette_id)
+    setCvDownloadable(record.cv_downloadable)
+  }, [draft])
 
   const palette = findPalette(paletteId) ?? portfolio.palette
   const template = findTemplate(templateId)
   const isPro = template?.tier === "pro"
   const preview: PublicPortfolio = {
     ...portfolio,
+    display_name: name,
+    headline: headline.trim() ? headline : portfolio.headline,
     template_id: templateId,
     palette,
     cv_url: cvDownloadable ? "#cv" : null,
+    items: draft
+      ? items.map((it) => ({
+          title: it.title,
+          occurred_on: it.occurred_on,
+          photo_url: it.show_photo ? it.photo_url : null,
+          facts: it.facts,
+        }))
+      : portfolio.items,
   }
   const publicHref = publicSlug
     ? `/p/${publicSlug}`
@@ -191,14 +282,95 @@ export function PortfolioEditor({
       ? `/p/${portfolio.slug}?plantilla=${templateId}&paleta=${paletteId}`
       : null
 
+  /** PATCHes whatever differs from the saved record: name, headline and/or items. */
+  async function saveDraft(after?: () => void) {
+    const saved = savedRef.current
+    if (!saved || !onDraftChange) return
+    const patch: { display_name?: string; headline?: string | null; items?: PortfolioItem[] } = {}
+
+    const nextName = draftRef.current.name.trim()
+    if (nextName !== saved.display_name) {
+      if (nextName.length >= 2) patch.display_name = nextName
+      else {
+        toast.error("El nombre necesita al menos 2 caracteres")
+        setName(saved.display_name)
+      }
+    }
+    const nextHeadline = draftRef.current.headline.trim()
+    if (nextHeadline !== (saved.headline ?? "")) patch.headline = nextHeadline || null
+
+    const nextItems = draftRef.current.items.map((it) => ({ ...stripItem(it), title: it.title.trim() }))
+    if (!sameItems(nextItems, saved.items)) {
+      const invalid = new Set(draftRef.current.items.filter((it) => it.title.trim().length < 3).map((it) => it.achievement_id))
+      if (invalid.size) {
+        toast.error("El título necesita al menos 3 caracteres")
+        setItems((prev) =>
+          prev.map((it) =>
+            invalid.has(it.achievement_id)
+              ? { ...it, title: saved.items.find((s) => s.achievement_id === it.achievement_id)?.title ?? it.title }
+              : it,
+          ),
+        )
+      } else {
+        patch.items = nextItems
+      }
+    }
+
+    if (patch.display_name === undefined && patch.headline === undefined && patch.items === undefined) return
+    setSaving(true)
+    try {
+      await onDraftChange(patch)
+      savedRef.current = { ...savedRef.current!, ...patch }
+      after?.()
+    } catch (error) {
+      if (patch.display_name !== undefined) setName(saved.display_name)
+      if (patch.headline !== undefined) setHeadline(saved.headline ?? "")
+      if (patch.items !== undefined) setItems((prev) => restoreItems(saved.items, prev))
+      saveErrorToast(error, "No se pudo guardar")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function editDraft(patch: { display_name?: string; headline?: string; items?: EditableItem[] }) {
+    if (patch.display_name !== undefined) setName(patch.display_name)
+    if (patch.headline !== undefined) setHeadline(patch.headline)
+    if (patch.items !== undefined) setItems(patch.items)
+  }
+
+  function removeItem(item: EditableItem, index: number) {
+    if (items.length <= 1) {
+      toast.error("Tu portfolio necesita al menos un logro")
+      return
+    }
+    setItems(items.filter((it) => it.achievement_id !== item.achievement_id))
+    void saveDraft(() =>
+      toast.success("Logro quitado del portfolio", {
+        description: "Sigue en tu espacio, no se borró.",
+        action: {
+          label: "Deshacer",
+          onAction: () => {
+            if (draftRef.current.items.some((it) => it.achievement_id === item.achievement_id)) return
+            const next = [...draftRef.current.items]
+            next.splice(Math.min(index, next.length), 0, item)
+            setItems(next)
+            void saveDraft()
+          },
+        },
+      }),
+    )
+  }
+
   async function applyTemplate(id: string) {
+    const saved = savedRef.current
     setTemplateId(id)
     if (!onTemplateChange) return
     setSaving(true)
     try {
       await onTemplateChange(id)
-    } catch {
-      toast.error("No se pudo guardar la plantilla")
+      if (saved) savedRef.current = { ...saved, template_id: id }
+    } catch (error) {
+      saveErrorToast(error, "No se pudo guardar la plantilla")
       setTemplateId(portfolio.template_id)
     } finally {
       setSaving(false)
@@ -206,13 +378,15 @@ export function PortfolioEditor({
   }
 
   async function applyPalette(id: string) {
+    const saved = savedRef.current
     setPaletteId(id)
     if (!onPaletteChange) return
     setSaving(true)
     try {
       await onPaletteChange(id)
-    } catch {
-      toast.error("No se pudo guardar la paleta")
+      if (saved) savedRef.current = { ...saved, palette_id: id }
+    } catch (error) {
+      saveErrorToast(error, "No se pudo guardar la paleta")
       setPaletteId(portfolio.palette.id)
     } finally {
       setSaving(false)
@@ -220,13 +394,15 @@ export function PortfolioEditor({
   }
 
   async function applyCvDownloadable(next: boolean) {
+    const saved = savedRef.current
     setCvDownloadable(next)
     if (!onCvDownloadableChange) return
     setSaving(true)
     try {
       await onCvDownloadableChange(next)
-    } catch {
-      toast.error("No se pudo actualizar el CV")
+      if (saved) savedRef.current = { ...saved, cv_downloadable: next }
+    } catch (error) {
+      saveErrorToast(error, "No se pudo actualizar el CV")
       setCvDownloadable(!next)
     } finally {
       setSaving(false)
@@ -318,38 +494,62 @@ export function PortfolioEditor({
                 </SegmentedControl>
               </div>
             </div>
-
-            <div className="mt-6 flex flex-col gap-6 lg:hidden">
-              <section className="flex flex-col gap-3">
-                <h2 className="text-sm font-medium text-ink">Plantilla</h2>
-                <TemplatePicker tone="light" {...picker} />
-              </section>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-sm font-medium text-ink">Colores</h2>
-                <PalettePicker tone="light" {...picker} />
-              </section>
-              <section className="flex flex-col gap-3">
-                <h2 className="text-sm font-medium text-ink">Con Pro</h2>
-                <ProOptions tone="light" {...picker} />
-              </section>
-              {!isDemo && (
-                <section className="flex flex-col gap-3">
-                  <h2 className="text-sm font-medium text-ink">CV en formato ATS</h2>
-                  <CvAtsPanel tone="light" />
-                </section>
-              )}
-            </div>
           </div>
 
-          <div className="mt-4 flex justify-center lg:mt-8 lg:min-h-0 lg:flex-1">
-            <div
-              key={templateId}
-              className={cn(
-                "relative animate-step-in overflow-hidden rounded-[22px] bg-paper shadow-panel transition-[width] duration-300 ease-out motion-reduce:animate-none motion-reduce:transition-none lg:overflow-y-auto lg:overscroll-contain lg:shadow-popover lg:[scrollbar-color:rgb(61_63_84/0.28)_transparent] lg:[scrollbar-width:thin]",
-                device === "mobile" ? "w-full lg:w-[390px]" : "w-full",
-              )}
-            >
-              <PortfolioView portfolio={preview} />
+          <div className="mt-4 flex flex-1 flex-col gap-4 lg:mt-8 lg:min-h-0 lg:flex-row lg:gap-8">
+            {draft && (
+              <section
+                aria-label="Contenido"
+                className="rounded-[22px] bg-paper p-5 shadow-raised lg:w-[340px] lg:shrink-0 lg:overflow-y-auto lg:overscroll-contain lg:rounded-none lg:bg-transparent lg:p-0 lg:pr-1 lg:shadow-none lg:[scrollbar-color:rgb(61_63_84/0.28)_transparent] lg:[scrollbar-width:thin] xl:w-[380px]"
+              >
+                <h2 className="text-sm font-medium text-ink">Contenido</h2>
+                <div className="mt-3">
+                  <ContentEditor
+                    draft={{ display_name: name, headline, items }}
+                    headlinePlaceholder={headlinePlaceholder}
+                    onEdit={editDraft}
+                    onSave={() => void saveDraft()}
+                    onRemove={removeItem}
+                  />
+                </div>
+              </section>
+            )}
+
+            <div className="flex min-w-0 flex-1 flex-col gap-4 lg:min-h-0">
+              <div className="flex justify-center lg:min-h-0 lg:flex-1">
+                <div
+                  key={templateId}
+                  className={cn(
+                    "relative animate-step-in overflow-hidden rounded-[22px] bg-paper shadow-panel transition-[width] duration-300 ease-out motion-reduce:animate-none motion-reduce:transition-none lg:overflow-y-auto lg:overscroll-contain lg:shadow-popover lg:[scrollbar-color:rgb(61_63_84/0.28)_transparent] lg:[scrollbar-width:thin]",
+                    device === "mobile" ? "w-full lg:w-[390px]" : "w-full",
+                  )}
+                >
+                  <PortfolioView portfolio={preview} />
+                </div>
+              </div>
+
+              <div className="rounded-[22px] bg-paper p-5 shadow-raised lg:hidden">
+                <div className="flex flex-col gap-6">
+                  <section className="flex flex-col gap-3">
+                    <h2 className="text-sm font-medium text-ink">Plantilla</h2>
+                    <TemplatePicker tone="light" {...picker} />
+                  </section>
+                  <section className="flex flex-col gap-3">
+                    <h2 className="text-sm font-medium text-ink">Colores</h2>
+                    <PalettePicker tone="light" {...picker} />
+                  </section>
+                  <section className="flex flex-col gap-3">
+                    <h2 className="text-sm font-medium text-ink">Con Pro</h2>
+                    <ProOptions tone="light" {...picker} />
+                  </section>
+                  {!isDemo && (
+                    <section className="flex flex-col gap-3">
+                      <h2 className="text-sm font-medium text-ink">CV en formato ATS</h2>
+                      <CvAtsPanel tone="light" />
+                    </section>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -363,6 +563,11 @@ export function PortfolioEditor({
               <Switch checked={cvDownloadable} onCheckedChange={(next) => void applyCvDownloadable(next)} />
               CV descargable
             </label>
+            {outdatedSlug && (
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-on-dark-muted lg:text-ink-muted">
+                <CircleAlert aria-hidden className="size-3.5" /> Tenés cambios sin publicar
+              </span>
+            )}
             {isPro ? (
               <Button className="ml-auto" onClick={() => setProDoor({ trigger: "template", itemId: template.id, itemName: template.name })}>
                 <Lock aria-hidden /> Quiero esta plantilla
