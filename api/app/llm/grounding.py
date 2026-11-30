@@ -15,10 +15,16 @@ trimestres, tiempos relativos, herramientas/tecnologías y títulos de rol) y
 marcas de atribución (primera persona, trabajo en solitario). Lo que no tiene
 sustento se filtra del borrador o vuelve como pregunta abierta; nunca se
 rellena.
+
+Al filtrar el borrador, la atribución se resuelve oración por oración contra el
+hecho que la respalda, no contra el total de hechos aprobados: si el relato
+tiene un logro propio y otro colectivo, el colectivo no se puede narrar en
+primera persona porque el otro hecho del mismo logro esté en primera persona.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Sequence
 
 # Herramientas/tecnologías reconocibles. Lo usan FakeLLM (categoría `tech`) y
 # esta capa (átomo sin sustento si el texto lo nombra y la fuente no). Incluye
@@ -79,10 +85,77 @@ ROLE_TITLES: tuple[str, ...] = (
 
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*%?")
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+# Coordinaciones que separan dos afirmaciones dentro de una misma oración.
+_CLAUSE_SPLIT = re.compile(r";|,\s+|\s+(?:y|e|pero|sino|aunque|mientras)\s+")
+_WORD_RE = re.compile(r"[0-9a-záéíóúñü]+")
+
+# Palabras vacías: al buscar qué hecho respalda una oración del borrador no
+# distinguen un hecho de otro, así que no cuentan como evidencia.
+_STOPWORDS: frozenset[str] = frozenset("""
+algo ante antes aqui asi aun cada como con contra cual cuando desde donde dos
+ella ellas ellos entre era eran esa esas ese eso esos esta estaba estado
+estamos estan estar estas este esto estos estoy fueron hace hacer hacia han
+hasta hay les mas me mi mis mucho muy nada nosotros nuestra nuestro otra otro
+para pero poco porque pues que quien sea sin sobre son su sus tal tambien tan
+tiene tienen todo todos una uno unos vosotros
+""".split())
 
 
 def normalize(text: str | None) -> str:
     return re.sub(r"\s+", " ", (text or "").lower()).strip()
+
+
+def _content_stems(text: str) -> set[str]:
+    """Raíces de las palabras con contenido (≥ 4 letras, sin vacías).
+
+    Truncar a 5 letras alcanza para que "cableé" y "cableamos" cuenten como la
+    misma palabra sin meter un stemmer completo.
+    """
+    return {w[:5] if len(w) > 5 else w
+            for w in _WORD_RE.findall(normalize(text))
+            if len(w) >= 4 and w not in _STOPWORDS}
+
+
+def _sources(source: str | Sequence[str]) -> list[str]:
+    """Normaliza la fuente: corpus único (str) o un elemento por hecho."""
+    if isinstance(source, str):
+        return [source] if source else []
+    return [s for s in source if s]
+
+
+def _supporting_sources(clause: str, sources: Sequence[str]) -> list[str]:
+    """Fuentes que respaldan la cláusula: las de mayor solapamiento de contenido.
+
+    Con empate entran todas las que empatan, y una cláusula sin palabras de
+    contenido (o sin ninguna coincidencia) conserva el criterio por corpus: la
+    atribución sólo se achica cuando hay un hecho claramente responsable.
+    """
+    if not sources:
+        return []
+    tokens = _content_stems(clause)
+    if not tokens:
+        return list(sources)
+    scores = [(len(tokens & _content_stems(s)), s) for s in sources]
+    best = max(score for score, _ in scores)
+    if best == 0:
+        return list(sources)
+    return [s for score, s in scores if score == best]
+
+
+def _clauses(sentence: str) -> list[str]:
+    """Cláusulas de la oración: cada una puede atribuirse a un hecho distinto.
+
+    "Con el equipo cableamos el tablero y yo armé el diagrama" son dos
+    afirmaciones (una colectiva, una propia) y los borradores de X unen hechos
+    con ";", así que la atribución se juzga por cláusula.
+    """
+    return [c.strip() for c in _CLAUSE_SPLIT.split(sentence) if c.strip()]
+
+
+def _backs_attribute(clause: str, sources: Sequence[str],
+                     asserts: Callable[[str], bool]) -> bool:
+    """¿Algún hecho que respalda la cláusula declara esa misma atribución?"""
+    return any(asserts(s) for s in _supporting_sources(clause, sources))
 
 
 def _has_any(patterns: tuple[str, ...], text: str) -> bool:
@@ -186,29 +259,49 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENT_SPLIT.split(text.strip()) if s.strip()]
 
 
-def sentence_rejection_reasons(sentence: str, source: str) -> list[str]:
+def sentence_rejection_reasons(sentence: str,
+                               source: str | Sequence[str]) -> list[str]:
+    """Motivos por los que una oración del borrador no puede publicarse.
+
+    `source` es el corpus (str) o un elemento por hecho aprobado. Los átomos se
+    validan contra el corpus (una oración puede combinar dos hechos), pero cada
+    cláusula que afirma primera persona o trabajo en solitario lo hace contra el
+    hecho que la respalda, no contra el total de hechos aprobados.
+    """
+    sources = _sources(source)
+    corpus = " ".join(sources)
     reasons = [f"dato sin sustento ({atom})"
-               for atom in unsupported_atoms(sentence, source)]
-    if solo_overclaim(sentence, source):
+               for atom in unsupported_atoms(sentence, corpus)]
+    clauses = _clauses(sentence)
+    if any(asserts_solo(c) and not _backs_attribute(c, sources, asserts_solo)
+           for c in clauses):
         reasons.append("trabajo en solitario no declarado en los hechos")
-    if asserts_first_person(sentence) and not asserts_first_person(source):
+    if any(asserts_first_person(c)
+           and not _backs_attribute(c, sources, asserts_first_person)
+           for c in clauses):
         reasons.append("atribución en primera persona sin respaldo en los hechos")
     return reasons
 
 
-def filter_unsupported(body: str, source: str) -> tuple[str, list[str]]:
+def filter_unsupported(body: str,
+                       source: str | Sequence[str]) -> tuple[str, list[str]]:
     """Quita del borrador las oraciones con afirmaciones sin sustento.
+
+    `source` es el corpus completo (str) o un elemento por hecho aprobado; con
+    la lista, un logro colectivo no se sostiene con la primera persona de otro
+    hecho del mismo logro (ver `sentence_rejection_reasons`).
 
     Devuelve (texto filtrado, oraciones descartadas). Lo que se queda es sólo
     lo que los `facts` aprobados respaldan; si el filtrado deja el cuerpo vacío,
     el llamador debe tratarlo como fallo del proveedor (borrador inventado).
     """
+    sources = _sources(source)
     paragraphs: list[str] = []
     removed: list[str] = []
     for paragraph in re.split(r"\n\s*\n", body.strip()):
         kept: list[str] = []
         for sentence in split_sentences(paragraph):
-            if sentence_rejection_reasons(sentence, source):
+            if sentence_rejection_reasons(sentence, sources):
                 removed.append(sentence)
             else:
                 kept.append(sentence)
