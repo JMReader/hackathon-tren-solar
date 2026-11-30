@@ -16,7 +16,11 @@ la sesión `usr_<sub>` + perfil la primera vez, idempotente y sin expiración de
 | `NEXT_PUBLIC_AUTH_MODE` | web | `dev` = sesiones anónimas locales aunque haya Supabase; sin valor y con las vars de arriba → Supabase |
 | `SUPABASE_JWT_SECRET` | api | verifica HS256 (Settings → API → JWT Secret, proyectos legacy) |
 | `SUPABASE_URL` | api | si no hay JWT secret, baja JWKS de `{URL}/auth/v1/.well-known/jwks.json` (ES256/RS256/EdDSA) |
-| `AUTH_MODE` | api | `dev` = `X-Session-Id` anónimo (tests, demo); default: `supabase` si hay `SUPABASE_JWT_SECRET` o `SUPABASE_URL`, si no `dev` |
+| `AUTH_MODE` | api | `dev` = `X-Session-Id` anónimo (tests, demo); default: `supabase` si hay `SUPABASE_JWT_SECRET` **o** `VERCEL_ENV=production`, si no `dev`. `SUPABASE_URL` no cuenta: producción la usa para storage |
+
+- Fuera de Vercel (Render, Fly, VPS) seteá `AUTH_MODE=supabase` explícito. Con sólo
+  `SUPABASE_URL` (verificación por JWKS) el default es `dev`, y ahí `POST /session` y
+  `POST /auth/login` quedan abiertos aunque el proyecto tenga Supabase Auth configurado.
 
 - En `AUTH_MODE=supabase`: `POST /session` y `POST /auth/login` (demo) responden **403**;
   todo endpoint privado exige Bearer y aísla por `usr_<sub>` (ajeno → 404).
