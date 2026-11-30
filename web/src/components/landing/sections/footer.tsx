@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ENABLE_EMPLOYERS } from "@/lib/features";
 import { BRAND, START_HREF } from "../content";
 import { Button, Container, Heading, Logo, Reveal } from "../kit";
 
@@ -15,7 +16,7 @@ const COLUMNS = [
     links: [
       { label: "Grabar un logro", href: START_HREF },
       { label: "Ingresar", href: "/login" },
-      { label: "Empresas", href: "/empresas" },
+      ...(ENABLE_EMPLOYERS ? [{ label: "Empresas", href: "/empresas" }] : []),
       { label: "Preguntas", href: "#preguntas" },
     ],
   },
@@ -67,7 +68,7 @@ export function Footer() {
         <div className="mt-16 flex flex-col justify-between gap-2 text-sm tracking-[-0.02em] sm:flex-row">
           <p className="text-lp-body">Hecho en Jujuy, para quienes construyen desde su lugar.</p>
           <p className="text-lp-muted">
-            © 2026 {BRAND.name} · Prototipo de hackathon
+            © 2026 {BRAND.name}
           </p>
         </div>
       </Container>

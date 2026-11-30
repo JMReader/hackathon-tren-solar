@@ -7,6 +7,7 @@ import { buttonStyles } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { useAchievementList } from "@/lib/api/achievements"
 import type { Achievement } from "@/lib/api/types"
+import { ENABLE_EMPLOYERS } from "@/lib/features"
 import { PageSkeleton, useAppSession } from "./common"
 import { AppPage, PageTitle } from "./shell"
 
@@ -95,12 +96,47 @@ export function Offers() {
         </div>
       )}
       <p className="text-xs text-ink-muted">
-        Son ofertas de ejemplo para la demo. Con tu permiso en el perfil, las empresas también pueden encontrarte en{" "}
-        <Link href="/empresas" className="underline">
-          chambeAR Empresas
-        </Link>
-        .
+        Son ofertas de ejemplo para la demo.
+        {ENABLE_EMPLOYERS && (
+          <>
+            {" "}
+            Con tu permiso en el perfil, las empresas también pueden encontrarte en{" "}
+            <Link href="/empresas" className="underline">
+              chambeAR Empresas
+            </Link>
+            .
+          </>
+        )}
       </p>
+    </AppPage>
+  )
+}
+
+/** Shown on /app/ofertas when the offers module is disabled for v1. */
+export function OffersComingSoon() {
+  return (
+    <AppPage className="gap-6">
+      <PageTitle title="Ofertas" />
+      <Card variant="muted" className="gap-4 p-5 sm:flex-row sm:items-center">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper text-ink-muted shadow-raised">
+          <BriefcaseBusiness aria-hidden className="size-5" />
+        </span>
+        <div className="flex-1">
+          <p className="text-[15px] font-medium text-ink">Ofertas personalizadas próximamente</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
+            Estamos preparando sugerencias de oportunidades alineadas a tus logros. Mientras tanto, contá lo que
+            hiciste y armamos tus posts.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/app" className={buttonStyles({ variant: "outline", size: "sm" })}>
+            Volver a mi espacio
+          </Link>
+          <Link href="/app/crear" className={buttonStyles({ variant: "dark", size: "sm" })}>
+            Contar un logro <ArrowRight aria-hidden />
+          </Link>
+        </div>
+      </Card>
     </AppPage>
   )
 }

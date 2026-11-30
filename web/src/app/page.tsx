@@ -12,6 +12,7 @@ import { Origin } from "@/components/landing/sections/origin";
 import { Proof } from "@/components/landing/sections/proof";
 import { Scattered } from "@/components/landing/sections/scattered";
 import { Steps } from "@/components/landing/sections/steps";
+import { ENABLE_EMPLOYERS } from "@/lib/features";
 
 export const metadata: Metadata = {
   title: `${BRAND.name} — Que tu talento se mueva`,
@@ -29,7 +30,7 @@ export default function LandingPage() {
         <Features />
         <Proof />
         <Origin />
-        <Employers />
+        {ENABLE_EMPLOYERS && <Employers />}
         <Consent />
         <Audience />
         <Faq />

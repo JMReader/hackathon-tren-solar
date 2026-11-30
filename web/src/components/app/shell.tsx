@@ -8,6 +8,7 @@ import { Suspense, type ReactNode } from "react"
 import { SocialSync } from "@/components/social-sync"
 import { useProfile, useSessionId } from "@/lib/api/hooks"
 import { getAccountName, signOut } from "@/lib/api/client"
+import { ENABLE_OFFERS } from "@/lib/features"
 import { usePhotoUrl } from "@/lib/use-photo-url"
 import { useIsClient } from "@/lib/use-is-client"
 import { cn } from "@/lib/utils"
@@ -18,7 +19,9 @@ const NAV: NavItem[] = [
   { href: "/app", label: "Inicio", short: "Inicio", icon: House, match: (p) => p === "/app" },
   { href: "/app/crear", label: "Crear post", short: "Crear", icon: Mic, match: (p) => p.startsWith("/app/crear") },
   { href: "/app/portfolio", label: "Portfolio", short: "Portfolio", icon: LayoutTemplate, match: (p) => p.startsWith("/app/portfolio") },
-  { href: "/app/ofertas", label: "Ofertas", short: "Ofertas", icon: BriefcaseBusiness, match: (p) => p.startsWith("/app/ofertas") },
+  ...(ENABLE_OFFERS
+    ? [{ href: "/app/ofertas", label: "Ofertas", short: "Ofertas", icon: BriefcaseBusiness, match: (p: string) => p.startsWith("/app/ofertas") }]
+    : []),
   { href: "/onboarding", label: "Mi perfil", short: "Perfil", icon: UserRound, match: (p) => p.startsWith("/onboarding") },
 ]
 
@@ -54,7 +57,7 @@ function UserChip() {
         <span className="min-w-0">
           <span className="block truncate text-sm text-inverse">{account ?? profile?.profession ?? "Tu perfil"}</span>
           <span className="block truncate text-xs text-on-dark-muted">
-            {account ? (profile?.profession && profile.profession !== account ? profile.profession : "Cuenta de demo") : "Sesión anónima · 24 h"}
+            {account ? (profile?.profession && profile.profession !== account ? profile.profession : "Cuenta del equipo") : "Sesión anónima · 24 h"}
           </span>
         </span>
       </div>
@@ -116,7 +119,10 @@ function BottomNav({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Secciones"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-40 grid border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden",
+        NAV.length === 5 ? "grid-cols-5" : "grid-cols-4",
+      )}
     >
       {NAV.map((item) => {
         const active = item.match(pathname)
