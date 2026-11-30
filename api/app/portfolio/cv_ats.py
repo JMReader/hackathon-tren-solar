@@ -134,13 +134,15 @@ def build_document(name: str, headline: str | None, cv_text: str,
 
 
 def _latin1(text: str) -> str:
-    """El font core (cp1252) no cubre todo Unicode; reemplazos legibles."""
+    """El font core de fpdf2 sólo acepta Latin-1; reemplazos legibles para el resto."""
     text = (text.replace("•", "-").replace("·", "-")
             .replace("–", "-").replace("—", "-")
             .replace("“", '"').replace("”", '"').replace("„", '"')
             .replace("‘", "'").replace("’", "'")
             .replace("…", "..."))
-    return text.encode("cp1252", "replace").decode("cp1252")
+    text = (text.replace("€", "EUR").replace("™", "(TM)").replace("œ", "oe")
+            .replace("Œ", "OE").replace("‰", "o/oo").replace("†", "+"))
+    return text.encode("latin-1", "replace").decode("latin-1")
 
 
 def render_pdf(document: dict, created: datetime | None = None) -> bytes:

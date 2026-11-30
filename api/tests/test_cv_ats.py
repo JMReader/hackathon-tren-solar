@@ -249,3 +249,9 @@ def test_render_is_deterministic():
     )
     assert cv_ats.render_pdf(doc) == cv_ats.render_pdf(doc)
     assert cv_ats.render_pdf(doc).startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("name", ["Ana ™", "Ana €", "Ana œ", "Ana — “Ux” ‰ †", "Ñandú Pérez"])
+def test_render_survives_non_latin1_characters(name):
+    doc = cv_ats.build_document(name, "Diseño €", "Experiencia\nCajera ™ - 2023", [])
+    assert cv_ats.render_pdf(doc).startswith(b"%PDF")
