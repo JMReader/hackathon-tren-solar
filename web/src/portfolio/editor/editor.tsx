@@ -105,7 +105,7 @@ function PalettePicker({ tone, paletteId, palette, onPalette }: PickerProps) {
             key={option.id}
             title={option.name}
             className={cn(
-              "pressable relative block size-9 cursor-pointer overflow-hidden rounded-full ring-offset-2 has-data-checked:ring-2 has-focus-visible:ring-2 has-focus-visible:ring-accent-strong",
+              "pressable relative block size-11 cursor-pointer overflow-hidden rounded-full ring-offset-2 has-data-checked:ring-2 has-focus-visible:ring-2 has-focus-visible:ring-accent-strong",
               dark ? "ring-offset-night has-data-checked:ring-inverse" : "ring-offset-paper has-data-checked:ring-ink",
             )}
             style={{ background: option.tokens.bg }}
@@ -554,12 +554,13 @@ export function PortfolioEditor({
           </div>
 
           <div
+            data-app-actions="low"
             className={cn(
               "sticky -mx-4 mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-hairline bg-night/90 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:mt-6 lg:bg-transparent lg:px-0 lg:pt-6 lg:pb-0 lg:backdrop-blur-none",
               embedded ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]" : "bottom-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]",
             )}
           >
-            <label className="flex cursor-pointer items-center gap-3 text-sm text-inverse lg:text-ink">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-inverse lg:text-ink">
               <Switch checked={cvDownloadable} onCheckedChange={(next) => void applyCvDownloadable(next)} />
               CV descargable
             </label>

@@ -41,20 +41,19 @@ export function Nav() {
           {ENABLE_EMPLOYERS && (
             <Link
               href="/empresas"
-              className="hidden h-9 items-center rounded-full px-3 text-sm tracking-[-0.02em] text-white/80 transition-colors hover:text-white sm:inline-flex"
+              className="hidden h-10 items-center rounded-full px-3 text-sm tracking-[-0.02em] text-white/80 transition-colors hover:text-white sm:inline-flex"
             >
               Empresas
             </Link>
           )}
           <Link
             href="/login"
-            className="inline-flex h-9 items-center rounded-full px-2 text-sm tracking-[-0.02em] text-white/80 transition-colors hover:text-white sm:px-3"
+            className="inline-flex h-10 items-center rounded-full px-2 text-sm tracking-[-0.02em] text-white/80 transition-colors hover:text-white sm:px-3"
           >
             Ingresar
           </Link>
-          <Button href={START_HREF} variant="light" size="sm" className="h-9 px-4">
-            <span className="sm:hidden">Grabar</span>
-            <span className="hidden sm:inline">Grabar mi logro</span>
+          <Button href={START_HREF} variant="light" size="sm" className="px-4">
+            Grabar<span className="hidden sm:inline">&nbsp;mi logro</span>
           </Button>
         </div>
       </div>

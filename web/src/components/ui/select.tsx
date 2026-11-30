@@ -20,7 +20,7 @@ function SelectTrigger({
   return (
     <SelectTriggerPrimitive
       className={cn(
-        "control focus-ring group/trigger flex h-10 w-full cursor-pointer items-center justify-between gap-2 px-3.5 text-left text-sm data-disabled:cursor-not-allowed data-disabled:opacity-50 data-placeholder:text-ink-muted",
+        "control focus-ring group/trigger flex h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 text-left text-sm data-disabled:cursor-not-allowed data-disabled:opacity-50 data-placeholder:text-ink-muted",
         className,
       )}
       {...props}
@@ -55,7 +55,7 @@ function SelectItem({
   return (
     <SelectItemPrimitive
       className={cn(
-        "flex h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm text-ink outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-fill-soft-hover",
+        "flex h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-ink outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-fill-soft-hover",
         className,
       )}
       {...props}

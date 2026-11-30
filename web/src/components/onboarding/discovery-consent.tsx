@@ -114,7 +114,7 @@ export function DiscoveryConsent() {
       <p className="mt-2 text-sm text-ink-muted">
         Vos elegís qué compartir. Podés cambiarlo o revocarlo cuando quieras.
       </p>
-      <Label className="mt-4 flex items-start gap-3 text-sm">
+      <Label className="mt-4 flex min-h-11 items-start gap-3 pt-2.5 text-sm">
         <Checkbox
           checked={active}
           onCheckedChange={(checked) => setActive(checked === true)}
@@ -123,15 +123,15 @@ export function DiscoveryConsent() {
           Compartir mi nombre, rol, habilidades y logros aprobados con empresas
         </span>
       </Label>
-      <div className="mt-3 grid gap-3 pl-7 text-sm">
-        <Label className="flex gap-3">
+      <div className="mt-3 grid gap-1 pl-7 text-sm">
+        <Label className="flex min-h-11 items-center gap-3">
           <Checkbox
             checked={portfolio}
             onCheckedChange={(checked) => setPortfolio(checked === true)}
           />
           Compartir portfolio
         </Label>
-        <Label className="flex gap-3">
+        <Label className="flex min-h-11 items-center gap-3">
           <Checkbox
             checked={linkedin}
             onCheckedChange={(checked) => setLinkedin(checked === true)}
@@ -150,7 +150,7 @@ export function DiscoveryConsent() {
             />
           </Label>
         )}
-        <Label className="flex gap-3">
+        <Label className="flex min-h-11 items-center gap-3">
           <Checkbox
             checked={x}
             onCheckedChange={(checked) => setX(checked === true)}
@@ -169,7 +169,7 @@ export function DiscoveryConsent() {
             />
           </Label>
         )}
-        <Label className="flex gap-3">
+        <Label className="flex min-h-11 items-center gap-3">
           <Checkbox
             checked={activity}
             onCheckedChange={(checked) => setActivity(checked === true)}

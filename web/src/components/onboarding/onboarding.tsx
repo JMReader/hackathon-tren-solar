@@ -564,7 +564,7 @@ function StepIdentity({
           name="profession"
           value={profession}
           autoComplete="organization-title"
-          placeholder="Ej: Diseñadora UX/UI"
+          placeholder="Ej: electricista, enfermera, diseñadora UX"
           onChange={(e) => setProfession(e.target.value)}
           onBlur={() => setTouched(true)}
         />
@@ -666,6 +666,7 @@ function AvatarUploader({
             <FileInputTrigger disabled={upload.isPending}>
               {upload.isPending ? "Subiendo…" : preview ? "Cambiar foto" : "Elegir foto"}
             </FileInputTrigger>
+            <p className="text-xs text-ink-muted">Una foto tuya: sale en tus posts y tu portfolio.</p>
             <p className="text-xs text-ink-muted">JPEG, PNG o WebP · hasta 10 MB</p>
           </div>
         </div>

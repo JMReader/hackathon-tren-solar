@@ -185,7 +185,7 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
           href={assisted.data.composer_url}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 self-start text-xs font-medium text-ink-muted hover:text-ink hover:underline"
+          className="inline-flex min-h-11 items-center gap-1.5 self-start text-xs font-medium text-ink-muted hover:text-ink hover:underline"
         >
           Abrir {net.name} con el texto listo <ExternalLink aria-hidden className="size-3" />
         </a>
@@ -417,7 +417,7 @@ function DraftCard({
 
       {photo && (
         // eslint-disable-next-line @next/next/no-img-element -- local preview
-        <img src={photo} alt="Foto del proyecto" className="max-h-64 w-full rounded-2xl object-cover" />
+        <img src={photo} alt="Foto del proyecto" className="max-h-48 w-full rounded-2xl object-cover sm:max-h-64" />
       )}
 
       <PublishPanel draft={draft} publish={publish} editing={editing} />
@@ -439,7 +439,7 @@ function DraftCard({
           )}
           <CopyButton
             value={draft.body}
-            variant="dark"
+            variant="primary"
             label="Copiar texto"
             copiedLabel="Copiado"
             disabled={editing}
