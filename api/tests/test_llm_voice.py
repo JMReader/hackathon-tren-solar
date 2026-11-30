@@ -10,7 +10,7 @@ from app.llm.providers import _GeminiProvider, _OpenAICompatible, build_llm
 from app.llm.port import LLMError
 from app.models import Fact, VoiceContext
 from app.service import fit_to_limit
-from conftest import TRANSCRIPT, approve, create_text, gen_drafts
+from tests.conftest import TRANSCRIPT, approve, create_text, gen_drafts
 
 FACTS = [
     Fact(id="fact_1", category="project",

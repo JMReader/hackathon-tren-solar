@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 
-from conftest import PNG_BYTES, TRANSCRIPT, approve, create_text, validate_schema
+from tests.conftest import PNG_BYTES, TRANSCRIPT, approve, create_text, validate_schema
 
 # Minimal PDF header (valid enough for upload)
 PDF_BYTES = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"

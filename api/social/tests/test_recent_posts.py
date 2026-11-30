@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from conftest import NOW, OWNER
+from social.tests.conftest import NOW, OWNER
 
 from social.models import Platform, ReadStatus
 from social.ports import ProviderReadError

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from conftest import KEY, OWNER, fixture
+from social.tests.conftest import KEY, OWNER, fixture
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from social.models import Platform, ProviderOutcome
@@ -88,6 +88,12 @@ def test_unknown_result_is_202_and_can_be_resolved(client, env):
 
     env.adapters[Platform.LINKEDIN].outcome = ProviderOutcome.succeeded("post-2")
     assert post(client, key="key-00000002").status_code == 200
+
+
+def test_publicar_sin_confirmacion_explicita_es_400(client, env):
+    response = post(client, confirm_publish=False)
+    assert (response.status_code, response.json()["error"]["code"]) == (400, "CONFIRMATION_REQUIRED")
+    assert env.adapters[Platform.LINKEDIN].published == []
 
 
 def test_errors_use_contract_api_error_shape(client):

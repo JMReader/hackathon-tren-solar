@@ -21,7 +21,7 @@ from app.main import Services, create_app
 from app.stt.fake import FakeTranscriber
 from app.style_reader import FakeStyleReader
 
-from conftest import complete_onboarding, create_text, gen_drafts, approve
+from tests.conftest import complete_onboarding, create_text, gen_drafts, approve
 
 SECRET = "test-jwt-secret-for-hackathon-tren-solar-64b"
 ISSUER = "https://proyecto-test.supabase.co/auth/v1"

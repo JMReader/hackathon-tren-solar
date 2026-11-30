@@ -2,8 +2,18 @@
 
 import { Check, ChevronLeft, Download, ExternalLink, LayoutTemplate, Mic, Pencil, Send, UserRound } from "lucide-react"
 import Link from "next/link"
-import { useParams, usePathname } from "next/navigation"
-import { useState } from "react"
+import { useParams, usePathname, useRouter } from "next/navigation"
+import { useEffect, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonStyles } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -39,38 +49,73 @@ const NETWORK: Record<Platform, { name: string; mark: string; tone: string; hand
   linkedin: { name: "LinkedIn", mark: "in", tone: "bg-[#0a66c2]", handle: (p) => p?.profession ?? "Tu profesión" },
   x: { name: "X", mark: "X", tone: "bg-[#111]", handle: () => "@tu_usuario" },
 }
+const PLATFORMS: Platform[] = ["linkedin", "x"]
+const isPlatformParam = (value: string | null): value is Platform => value === "linkedin" || value === "x"
 
-function PublishPanel({ draft, editing }: { draft: Draft; editing: boolean }) {
+type PublishMutation = ReturnType<typeof usePublishDraft>
+type ConnectionQuery = ReturnType<typeof useSocialConnection>
+type PublicationsQuery = ReturnType<typeof useDraftPublications>
+
+function publishErrorHandler(net: (typeof NETWORK)[Platform], connection: ConnectionQuery, publications: PublicationsQuery) {
+  return (error: unknown) => {
+    const code = apiErrorCode(error)
+    if (code === "ALREADY_PUBLISHED") return void publications.refetch()
+    if (code === "CONNECTION_REQUIRED" || code === "ACCESS_UNAVAILABLE") {
+      void connection.refetch()
+      toast.error(`Conectá tu cuenta de ${net.name}`, {
+        description: apiErrorMessage(error, "Así el post sale con tu usuario."),
+      })
+      return
+    }
+    toast.error(`No se pudo publicar en ${net.name}`, {
+      description: apiErrorMessage(error, "Revisá tu conexión e intentá de nuevo."),
+    })
+  }
+}
+
+/** Vuelta del OAuth: limpia social/result/reason/connected de la URL,
+ *  refetchea conexiones y avisa el resultado con un toast. */
+function useSocialReturn() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const failed = params.get("error") ?? params.get("connected_error")
+    const platform = params.get("social") ?? params.get("connected") ?? (isPlatformParam(failed) ? failed : null)
+    const result = params.get("result") ?? (params.get("connected") ? "connected" : failed ? "error" : null)
+    if (!platform && !result) return
+    const reason = params.get("reason") ?? (failed && !isPlatformParam(failed) ? failed : null)
+    for (const key of ["social", "result", "reason", "connected", "error", "connected_error"]) params.delete(key)
+    const qs = params.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+    void queryClient.invalidateQueries({ queryKey: ["connection"] })
+    const name = isPlatformParam(platform) ? NETWORK[platform].name : null
+    if (result === "connected" && name)
+      toast.success(`Conectamos tu ${name}`, { description: "Ya podés publicar directo desde acá." })
+    else if (result === "error")
+      toast.error(name ? `No pudimos conectar ${name}` : "No pudimos conectar la red", {
+        description: reason ? `Motivo: ${reason}.` : "Volvé a intentarlo.",
+      })
+  }, [router, pathname, queryClient])
+}
+
+function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: PublishMutation; editing: boolean }) {
   const { sessionId } = useAppSession()
   const pathname = usePathname()
   const connection = useSocialConnection(draft.platform, sessionId)
   const connect = useConnectSocial(draft.platform, sessionId)
   const publications = useDraftPublications(draft.id, sessionId)
-  const publish = usePublishDraft(draft)
   const net = NETWORK[draft.platform]
   const state = connection.data?.status ?? "disconnected"
   const latest = publications.data?.[0]
   const succeeded = publications.data?.find((p) => p.status === "succeeded")
   const assisted = useAssistedShare(draft.id, sessionId, !succeeded)
   const inFlight = publish.isPending || latest?.status === "publishing"
+  const failed = !succeeded && latest?.status === "failed"
 
   const onPublish = () =>
-    publish.mutate(undefined, {
-      onError: (error) => {
-        const code = apiErrorCode(error)
-        if (code === "ALREADY_PUBLISHED") return void publications.refetch()
-        if (code === "CONNECTION_REQUIRED" || code === "ACCESS_UNAVAILABLE") {
-          void connection.refetch()
-          toast.error(`Conectá tu cuenta de ${net.name}`, {
-            description: apiErrorMessage(error, "Así el post sale con tu usuario."),
-          })
-          return
-        }
-        toast.error(`No se pudo publicar en ${net.name}`, {
-          description: apiErrorMessage(error, "Revisá tu conexión e intentá de nuevo."),
-        })
-      },
-    })
+    publish.mutate(undefined, { onError: publishErrorHandler(net, connection, publications) })
 
   return (
     <div className="flex flex-col gap-3 rounded-[18px] bg-fill-soft p-4">
@@ -101,8 +146,8 @@ function PublishPanel({ draft, editing }: { draft: Draft; editing: boolean }) {
               : "Sale con el texto y la foto tal como están arriba."}
           </p>
           <div>
-            <Button size="sm" disabled={editing || inFlight} onClick={onPublish}>
-              <Send aria-hidden /> {inFlight ? "Publicando…" : `Publicar en ${net.name}`}
+            <Button size="lg" disabled={editing || inFlight} onClick={onPublish}>
+              <Send aria-hidden /> {inFlight ? "Publicando…" : failed ? `Reintentar en ${net.name}` : `Publicar en ${net.name}`}
             </Button>
           </div>
         </>
@@ -112,15 +157,15 @@ function PublishPanel({ draft, editing }: { draft: Draft; editing: boolean }) {
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="dark" size="sm" disabled={connect.isPending} onClick={() => connect.mutate(pathname)}>
+          <Button variant="dark" size="lg" disabled={connect.isPending} onClick={() => connect.mutate(pathname)}>
             {connect.isPending ? "Abriendo…" : `Conectar ${net.name}`}
           </Button>
           <p className="text-xs text-ink-muted">Así el post sale con tu cuenta, sin copiar nada.</p>
         </div>
       )}
-      {!succeeded && latest?.status === "failed" && (
+      {failed && (
         <p role="alert" className="text-xs leading-relaxed text-danger">
-          {latest.error?.message ?? "La última publicación falló. Podés reintentar."}
+          {latest?.error?.message ?? "La última publicación falló. Podés reintentar."}
         </p>
       )}
       {!succeeded && latest?.status === "unknown" && (
@@ -142,14 +187,139 @@ function PublishPanel({ draft, editing }: { draft: Draft; editing: boolean }) {
   )
 }
 
+/** CTA principal: 1 clic para publicar en todas las redes conectadas que
+ *  todavía no salieron, con confirmación clara y estado por red. Si falta
+ *  conectar alguna, ofrece conectarla en 1 clic sin bloquear la otra. */
+function PublishAll({
+  drafts,
+  publish,
+}: {
+  drafts: Record<Platform, Draft>
+  publish: Record<Platform, PublishMutation>
+}) {
+  const { sessionId } = useAppSession()
+  const pathname = usePathname()
+  const connLinkedin = useSocialConnection("linkedin", sessionId)
+  const connX = useSocialConnection("x", sessionId)
+  const pubsLinkedin = useDraftPublications(drafts.linkedin.id, sessionId)
+  const pubsX = useDraftPublications(drafts.x.id, sessionId)
+  const connectLinkedin = useConnectSocial("linkedin", sessionId)
+  const connectX = useConnectSocial("x", sessionId)
+
+  const nets = PLATFORMS.map((platform) => {
+    const connection = platform === "linkedin" ? connLinkedin : connX
+    const publications = platform === "linkedin" ? pubsLinkedin : pubsX
+    const connect = platform === "linkedin" ? connectLinkedin : connectX
+    const latest = publications.data?.[0]
+    const succeeded = publications.data?.some((p) => p.status === "succeeded") ?? false
+    return {
+      platform,
+      net: NETWORK[platform],
+      connection,
+      publications,
+      connect,
+      connected: connection.data?.can_publish_text === true,
+      succeeded,
+      failed: !succeeded && latest?.status === "failed",
+      inFlight: publish[platform].isPending || latest?.status === "publishing",
+    }
+  })
+  const pending = nets.filter((n) => n.connected && !n.succeeded)
+  const blocked = nets.filter((n) => !n.connected && !n.succeeded)
+  const anyInFlight = nets.some((n) => n.inFlight)
+  const connectionsReady = connLinkedin.data !== undefined && connX.data !== undefined
+  if ((pending.length === 0 && blocked.length === 0) || !connectionsReady) return null
+
+  const fire = () =>
+    pending.forEach((n) =>
+      publish[n.platform].mutate(undefined, { onError: publishErrorHandler(n.net, n.connection, n.publications) }),
+    )
+  const ctaLabel =
+    pending.length > 1 ? "Publicar en LinkedIn y X" : pending.length === 1 ? `Publicar en ${pending[0].net.name}` : null
+
+  return (
+    <Card className="gap-4 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        {nets.map((n) => (
+          <Badge
+            key={n.platform}
+            variant={n.succeeded ? "accent" : n.failed ? "danger" : n.connected ? "default" : "neutral"}
+          >
+            {n.net.name}
+            {n.inFlight
+              ? " · publicando…"
+              : n.succeeded
+                ? " · publicado"
+                : n.failed
+                  ? " · falló"
+                  : n.connected
+                    ? " · lista"
+                    : " · sin conectar"}
+          </Badge>
+        ))}
+      </div>
+      <p className="text-[13px] leading-relaxed text-ink-muted">
+        Cada red confirma por su lado: si una falla, la otra no se traba. Si alguna no está conectada, abajo podés
+        copiar el texto y descargar la foto.
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {ctaLabel && (
+          <AlertDialog>
+            <AlertDialogTrigger
+              className={buttonStyles({ size: "lg" }) + " w-full sm:w-auto"}
+              disabled={anyInFlight}
+            >
+              <Send aria-hidden /> {ctaLabel}
+            </AlertDialogTrigger>
+            <AlertDialogBackdrop />
+            <AlertDialogContent>
+              <AlertDialogTitle>
+                {pending.length > 1 ? "¿Publicar en LinkedIn y X?" : `¿Publicar en ${pending[0].net.name}?`}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Sale con el texto y la foto tal como están. Si una red falla, la otra no se traba: abajo ves el
+                estado de cada una con reintentar o copiar.
+              </AlertDialogDescription>
+              <div className="mt-5 flex justify-end gap-2">
+                <AlertDialogClose>Cancelar</AlertDialogClose>
+                <AlertDialogClose
+                  value="confirm"
+                  className={buttonStyles({ variant: "primary" })}
+                  onClick={fire}
+                >
+                  {pending.length > 1 ? "Publicar en ambas" : "Publicar"}
+                </AlertDialogClose>
+              </div>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+        {blocked.map((n) => (
+          <Button
+            key={n.platform}
+            variant={ctaLabel ? "outline" : "dark"}
+            size="lg"
+            className="w-full sm:w-auto"
+            disabled={n.connect.isPending}
+            onClick={() => n.connect.mutate(pathname)}
+          >
+            {n.connect.isPending ? "Abriendo…" : `Conectar ${n.net.name}`}
+          </Button>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
 function DraftCard({
   draft,
+  publish,
   profile,
   photo,
   avatar,
   className,
 }: {
   draft: Draft
+  publish: PublishMutation
   profile?: AuthorProfile
   photo: string | null
   avatar: string | null
@@ -239,7 +409,7 @@ function DraftCard({
         <img src={photo} alt="Foto del proyecto" className="max-h-64 w-full rounded-2xl object-cover" />
       )}
 
-      <PublishPanel draft={draft} editing={editing} />
+      <PublishPanel draft={draft} publish={publish} editing={editing} />
 
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-divider pt-4">
         <span className="text-xs text-ink-muted tabular-nums">
@@ -275,12 +445,18 @@ function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>
   const isClient = useIsClient()
   const linkedin = useDraft(ids.linkedin, sessionId)
   const x = useDraft(ids.x, sessionId)
+  const publishLinkedin = usePublishDraft(linkedin.data)
+  const publishX = usePublishDraft(x.data)
   const [active, setActive] = useState<Platform>("linkedin")
   const avatar = isClient ? getPhotoPreview(profile?.photo_id) : null
   const drafts = [linkedin, x]
+  const publish: Record<Platform, PublishMutation> = { linkedin: publishLinkedin, x: publishX }
 
   return (
     <div className="mt-6 flex flex-col gap-4 lg:mt-8">
+      {linkedin.data && x.data && (
+        <PublishAll drafts={{ linkedin: linkedin.data, x: x.data }} publish={publish} />
+      )}
       <SegmentedControl
         value={active}
         onValueChange={(v) => setActive((v as Platform) ?? "linkedin")}
@@ -301,7 +477,17 @@ function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>
                 No pudimos cargar el post de {NETWORK[platform].name}.
               </Card>
             )
-          return <DraftCard key={q.data.id} draft={q.data} profile={profile} photo={photo} avatar={avatar} className={hidden || undefined} />
+          return (
+            <DraftCard
+              key={q.data.id}
+              draft={q.data}
+              publish={publish[platform]}
+              profile={profile}
+              photo={photo}
+              avatar={avatar}
+              className={hidden || undefined}
+            />
+          )
         })}
       </div>
     </div>
@@ -326,6 +512,7 @@ export function PublishAchievement() {
     setDeclinedIds(getDeclinedAchievements())
   }
   const photo = isClient ? getPhotoPreview(achievement.data?.photo_id) : null
+  useSocialReturn()
 
   return (
     <AppPage>

@@ -4,7 +4,7 @@ import json
 
 import httpx2
 import pytest
-from conftest import NOW
+from social.tests.conftest import NOW
 from social.apify import ApifyConfig, ApifyLinkedInPosts, profile_slug, same_person
 from social.linkedin import LinkedInAdapter, LinkedInConfig
 from social.models import Connection, Platform
