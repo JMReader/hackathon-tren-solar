@@ -467,7 +467,8 @@ def test_suite_has_six_varied_jujuy_cases():
 
 
 def test_draft_fully_hallucinated_is_llm_failure(settings):
-    """Un borrador que es pura invención no se publica: 502 retryable."""
+    """Un borrador que es pura invención no se publica: 502 no reintentable
+    (reintentar con los mismos hechos da lo mismo) y no deja borradores."""
     case = CASES[0]
     result = ExtractionResult(
         facts=[ExtractedFact(**f) for f in case.honest_facts],
@@ -481,7 +482,8 @@ def test_draft_fully_hallucinated_is_llm_failure(settings):
         f"/api/v1/achievements/{ach['id']}/drafts", headers=auth,
         json={"achievement_revision": ach["revision"], "platforms": ["x"]})
     assert resp.status_code == 502
-    assert resp.json()["error"]["retryable"] is True
+    assert resp.json()["error"]["retryable"] is False
+    assert resp.json()["error"]["code"] == "llm_unsupported_draft"
 
 
 def test_voice_context_cannot_inject_facts(settings):
@@ -558,3 +560,77 @@ def test_filter_unsupported_sentences_unit():
     joined_removed = " ".join(removed)
     assert "500" in joined_removed and "solo" in joined_removed
     assert "500" not in kept and "solo" not in kept
+
+
+
+def test_draft_failure_is_atomic(settings):
+    """Si X sale sin sustento, tampoco queda guardado el de LinkedIn."""
+    case = CASES[0]
+    result = ExtractionResult(
+        facts=[ExtractedFact(**f) for f in case.honest_facts], open_questions=[])
+    good = case.honest_facts[0]["text"]
+    llm = ScriptedLLM(result, {"linkedin": good,
+                               "x": "Lancé 40 proyectos en 2024 con React, aumenté todo un 99%."})
+    client = _client(settings, llm)
+    auth = _ready_auth(client)
+    ach = approve(client, auth, create_text(client, auth, text=case.transcript))
+    resp = client.post(
+        f"/api/v1/achievements/{ach['id']}/drafts", headers=auth,
+        json={"achievement_revision": ach["revision"], "platforms": ["linkedin", "x"]})
+    assert resp.status_code == 502
+    listed = client.get(f"/api/v1/achievements/{ach['id']}/drafts", headers=auth)
+    assert listed.status_code == 200
+    assert listed.json() == []
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Solo me encargué del checkout", False),
+    ("Solo quería mostrar el tablero", False),
+    ("Cableó todo el tablero solo", True),
+    ("Lo hice solo en una semana", True),
+    ("Lo armé por mi cuenta", True),
+])
+def test_solo_is_not_the_adverb(text, expected):
+    from app.llm.grounding import asserts_solo
+
+    assert asserts_solo(text) is expected
+
+
+def test_adverb_solo_in_transcript_does_not_back_a_solo_claim():
+    from app.llm.grounding import fact_rejection_reasons
+
+    transcript = "Solo quería mostrar el tablero. Con el equipo cableamos el tablero de la planta."
+    reasons = fact_rejection_reasons(
+        text="Cableó todo el tablero solo",
+        source_quote="Con el equipo cableamos el tablero de la planta",
+        transcript=transcript)
+    assert "trabajo en solitario no declarado en el relato" in reasons
+
+
+def test_numbers_must_come_from_the_quote():
+    from app.llm.grounding import fact_rejection_reasons
+
+    transcript = "Trabajo hace 8 años en la cooperativa. El tablero tarda segundos en arrancar."
+    reasons = fact_rejection_reasons(
+        text="Redujo el tiempo de parada del tablero un 8%",
+        source_quote="El tablero tarda segundos en arrancar",
+        transcript=transcript)
+    assert any("número:8" in r for r in reasons)
+
+
+def test_draft_rejects_first_person_over_collective_facts():
+    from app.llm.grounding import filter_unsupported
+
+    body, removed = filter_unsupported(
+        "Con el equipo cableamos el tablero. Yo cableé el tablero industrial.",
+        "Con el equipo cableamos el tablero")
+    assert body == "Con el equipo cableamos el tablero."
+    assert removed == ["Yo cableé el tablero industrial."]
+
+
+def test_filter_keeps_paragraphs():
+    from app.llm.grounding import filter_unsupported
+
+    body, removed = filter_unsupported("Primer párrafo.\n\nSegundo párrafo.", "primer párrafo segundo párrafo")
+    assert body == "Primer párrafo.\n\nSegundo párrafo."
+    assert removed == []

@@ -48,8 +48,12 @@ FIRST_PERSON_MARKERS: tuple[str, ...] = (
 )
 
 # Afirmar trabajo en solitario: exige respaldo explícito en la fuente.
+# "solo" como adverbio ("solo me encargué", "solo quería") no cuenta: sólo vale
+# cuando cierra la frase ("cableó el tablero solo.") o va pegado al verbo.
 SOLO_MARKERS: tuple[str, ...] = (
-    r"\bsol[oa]\b", r"\bpor mi (?:propia )?cuenta\b", r"\bsin ayuda\b",
+    r"\bsol[oa](?=\s*(?:[.,;:!?)]|$|\s+y\b|\s+e\b))",
+    r"\b(?:yo|lo hice|lo hizo|hice|hizo|trabajé|trabajó|armé|armó)\s+sol[oa]\b",
+    r"\bpor mi (?:propia )?cuenta\b", r"\bsin ayuda\b",
 )
 
 MONTHS: tuple[str, ...] = (
@@ -163,8 +167,14 @@ def fact_rejection_reasons(*, text: str, source_quote: str | None,
     """Motivos por los que un hecho extraído NO puede entrar como verificado."""
     if not quote_in_text(source_quote, transcript):
         return ["cita no literal del transcript"]
+    # Los números se respaldan con la cita del hecho, no con todo el relato:
+    # un "8" de otra parte del audio no valida una métrica inventada.
     reasons = [f"dato sin sustento ({atom})"
-               for atom in unsupported_atoms(text, transcript)]
+               for atom in unsupported_atoms(text, transcript)
+               if not atom.startswith("número:")]
+    reasons += [f"dato sin sustento ({atom})"
+                for atom in unsupported_atoms(text, source_quote or "")
+                if atom.startswith("número:")]
     if first_person_overclaim(text, source_quote):
         reasons.append("atribución en primera persona sin respaldo de la cita")
     if solo_overclaim(text, transcript):
@@ -181,6 +191,8 @@ def sentence_rejection_reasons(sentence: str, source: str) -> list[str]:
                for atom in unsupported_atoms(sentence, source)]
     if solo_overclaim(sentence, source):
         reasons.append("trabajo en solitario no declarado en los hechos")
+    if asserts_first_person(sentence) and not asserts_first_person(source):
+        reasons.append("atribución en primera persona sin respaldo en los hechos")
     return reasons
 
 
@@ -191,11 +203,15 @@ def filter_unsupported(body: str, source: str) -> tuple[str, list[str]]:
     lo que los `facts` aprobados respaldan; si el filtrado deja el cuerpo vacío,
     el llamador debe tratarlo como fallo del proveedor (borrador inventado).
     """
-    kept: list[str] = []
+    paragraphs: list[str] = []
     removed: list[str] = []
-    for sentence in split_sentences(body):
-        if sentence_rejection_reasons(sentence, source):
-            removed.append(sentence)
-        else:
-            kept.append(sentence)
-    return " ".join(kept), removed
+    for paragraph in re.split(r"\n\s*\n", body.strip()):
+        kept: list[str] = []
+        for sentence in split_sentences(paragraph):
+            if sentence_rejection_reasons(sentence, source):
+                removed.append(sentence)
+            else:
+                kept.append(sentence)
+        if kept:
+            paragraphs.append(" ".join(kept))
+    return "\n\n".join(paragraphs), removed

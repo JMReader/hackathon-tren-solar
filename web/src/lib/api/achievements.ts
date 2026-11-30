@@ -215,7 +215,12 @@ export function useApproveAndDraft(id: string, sessionId: string | undefined) {
     },
     onError: (error) => {
       if (error instanceof ApiRequestError && error.status === 502) {
-        toast.error("No pudimos escribir los posts", { description: "El generador no respondió. Probá de nuevo en un momento." })
+        toast.error("No pudimos escribir los posts", {
+          description:
+            apiErrorCode(error) === "llm_unsupported_draft"
+              ? "El texto que salió no se apoyaba en tus hechos. Revisá o sumá hechos y volvé a probar."
+              : "El generador no respondió. Probá de nuevo en un momento.",
+        })
         return
       }
       onConflictOrError(queryClient, achievementKey(id), error)

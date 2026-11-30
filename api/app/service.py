@@ -276,7 +276,12 @@ class CoreService:
             if found and found[0].onboarding_status == "complete":
                 voice = found[0].voice_context  # snapshot congelado del perfil
 
-        drafts: list[Draft] = []
+        corpus = " ".join(
+            t for t in [f.text for f in a.facts]
+            + [f.source_quote or "" for f in a.facts] if t)
+        # Primero se generan y validan todos; se guardan sólo si salieron todos,
+        # así un 502 no deja borradores sueltos de una red.
+        bodies: list[tuple[str, str, int]] = []
         for platform in dict.fromkeys(req.platforms):
             max_chars = MAX_CHARS[platform]
             try:
@@ -284,15 +289,16 @@ class CoreService:
                                       voice=voice, max_chars=max_chars)
             except LLMError as e:
                 raise ApiError(502, e.code, str(e), retryable=True) from e
-            corpus = " ".join(
-                t for t in [f.text for f in a.facts]
-                + [f.source_quote or "" for f in a.facts] if t)
             body, dropped = filter_unsupported(body, corpus)
             if not body.strip():
-                raise ApiError(502, "llm_failed",
-                               "El LLM devolvió un borrador sin sustento en los "
-                               "hechos aprobados.", retryable=True)
-            body = fit_to_limit(body, max_chars)
+                raise ApiError(502, "llm_unsupported_draft",
+                               "El borrador no tenía sustento en los hechos "
+                               "aprobados. Revisá o agregá hechos y volvé a "
+                               "generar.", retryable=False)
+            bodies.append((platform, fit_to_limit(body, max_chars), max_chars))
+
+        drafts: list[Draft] = []
+        for platform, body, max_chars in bodies:
             prefix = "drf_li" if platform == "linkedin" else "drf_x"
             draft = Draft(
                 id=new_id(prefix), achievement_id=a.id,
