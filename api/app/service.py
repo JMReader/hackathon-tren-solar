@@ -6,6 +6,12 @@ from datetime import datetime, timezone
 from .db import Store
 from .errors import ApiError, bad_request, invalid_state, not_found, revision_conflict
 from .ids import new_id
+from .llm.grounding import (
+    fact_rejection_reasons,
+    filter_unsupported,
+    quote_in_text,
+    unsupported_atoms,
+)
 from .llm.port import LLMError, LLMPort
 from .media_store import MediaStore
 from .models import (
@@ -31,15 +37,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", text.lower()).strip()
-
-
 def quote_grounded(quote: str | None, transcript: str) -> bool:
     """R1: la cita debe existir literalmente en el transcript."""
-    if not quote:
-        return False
-    return _norm(quote) in _norm(transcript)
+    return quote_in_text(quote, transcript)
 
 
 def fit_to_limit(body: str, max_chars: int) -> str:
@@ -145,7 +145,10 @@ class CoreService:
                 fact_source = "mcp" if input_type == "mcp" else "transcript"
                 n = 0
                 for f in result.facts:
-                    if quote_grounded(f.source_quote, transcript):
+                    reasons = fact_rejection_reasons(
+                        text=f.text, source_quote=f.source_quote,
+                        transcript=transcript)
+                    if not reasons:
                         n += 1
                         facts.append(Fact(id=f"fact_{n}", category=f.category,
                                           text=f.text, source_quote=f.source_quote,
@@ -154,9 +157,14 @@ class CoreService:
                         # R1: afirmación sin respaldo textual → pregunta, nunca hecho.
                         questions.append(OpenQuestion(
                             id=f"q_{len(questions) + 1}", field="unverified_claim",
-                            question=f"Afirmación sin respaldo en el texto: '{f.text}'. ¿Confirmar?",
+                            question=(f"Afirmación sin respaldo en el texto: '{f.text}' "
+                                      f"({'; '.join(reasons)}). ¿Confirmar?"),
                         ))
                 for q in result.open_questions:
+                    if unsupported_atoms(q.question, transcript):
+                        # La pregunta introduce datos que el relato no menciona:
+                        # también es invención, se descarta.
+                        continue
                     questions.append(OpenQuestion(
                         id=f"q_{len(questions) + 1}", field=q.field, question=q.question))
 
@@ -256,6 +264,14 @@ class CoreService:
                                       voice=voice, max_chars=max_chars)
             except LLMError as e:
                 raise ApiError(502, e.code, str(e), retryable=True) from e
+            corpus = " ".join(
+                t for t in [f.text for f in a.facts]
+                + [f.source_quote or "" for f in a.facts] if t)
+            body, dropped = filter_unsupported(body, corpus)
+            if not body.strip():
+                raise ApiError(502, "llm_failed",
+                               "El LLM devolvió un borrador sin sustento en los "
+                               "hechos aprobados.", retryable=True)
             body = fit_to_limit(body, max_chars)
             prefix = "drf_li" if platform == "linkedin" else "drf_x"
             draft = Draft(

@@ -11,15 +11,8 @@ from ..models import (
     Platform,
     VoiceContext,
 )
-
-# Marcas de primera persona (contribución propia) vs. colectivas (del equipo).
-_FIRST_PERSON = (
-    r"\byo\b", r"\bdiseñé\b", r"\barmé\b", r"\bcreé\b", r"\bprogramé\b",
-    r"\blancé\b", r"\bescribí\b", r"\baprendí\b", r"\bdecidí\b", r"\bhice\b",
-    r"\bmaqueté\b", r"\bconstruí\b", r"\btesteé\b", r"\bdeployé\b", r"\blideré\b",
-    r"\borganicé\b", r"\bdocumenté\b", r"\bpresenté\b", r"\bme encargué\b",
-    r"\bme tocó\b", r"\bmi rol\b", r"\bmi parte\b",
-)
+from .grounding import FIRST_PERSON_MARKERS as _FIRST_PERSON
+from .grounding import TECH_VOCAB as _TECH
 _COLLECTIVE = (
     r"\bhicimos\b", r"\barmamos\b", r"\bcreamos\b", r"\blanzamos\b",
     r"\bdesarrollamos\b", r"\bconstruimos\b", r"\béramos\b", r"\bequipo\b",
@@ -29,14 +22,6 @@ _COLLECTIVE = (
 _CODING_VERBS = (
     r"\bprogramé\b", r"\bmaqueté\b", r"\bdesarrollé\b", r"\bimplementé\b",
     r"\bcodeé\b", r"\bconstruí\b", r"\bdeployé\b",
-)
-_TECH = (
-    "react", "figma", "python", "typescript", "javascript", "next.js", "nextjs",
-    "fastapi", "node", "nodejs", "django", "flask", "vue", "angular", "svelte",
-    "tailwind", "postgres", "postgresql", "sqlite", "supabase", "firebase",
-    "docker", "vercel", "expo", "flutter", "kotlin", "swift", "rails", "ruby",
-    "java", "rust", "astro", "remix", "prisma", "mongodb", "redis", "graphql",
-    "openai", "gemini", "whisper", "llm", "pandas",
 )
 _LEARNING = (r"\baprendí\b", r"\baprendimos\b", r"\bme di cuenta\b", r"\bentendí\b")
 _DATE = (r"\beste finde\b", r"\bhoy\b", r"\bayer\b", r"\besta semana\b",
