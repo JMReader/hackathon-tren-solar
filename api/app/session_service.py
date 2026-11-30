@@ -116,20 +116,26 @@ class SessionService:
             "Se necesita Authorization: Bearer <token> de Supabase Auth.")
 
     def ensure_user(self, claims: dict) -> str:
-        """Find-or-create del owner `usr_<sub>` + perfil, idempotente, sin TTL."""
+        """Find-or-create del owner `usr_<sub>` + perfil, idempotente, sin TTL.
+
+        Verifica sesión **y** perfil por separado: si un intento anterior dejó la
+        sesión sin perfil (falla a mitad de camino), el siguiente request lo
+        crea en vez de devolver un owner sin datos.
+        """
         session_id = f"usr_{claims['sub']}"
-        if self.store.get_session(session_id) is not None:
-            return session_id
         created = _now()
-        expires = created + timedelta(days=USER_SESSION_DAYS)
-        self.store.save_session(session_id, created.isoformat(), expires.isoformat())
-        display_name = _display_name(claims)
-        profile = AuthorProfile(
-            session_id=session_id, onboarding_status="not_started", revision=1,
-            ready_for_achievement=False, style_sync=_skipped_sync(),
-            display_name=display_name,
-        )
-        self.store.save_profile(profile, {"linkedin": [], "x": []}, created.isoformat())
+        if self.store.get_session(session_id) is None:
+            expires = created + timedelta(days=USER_SESSION_DAYS)
+            self.store.save_session(session_id, created.isoformat(),
+                                    expires.isoformat())
+        if self.store.get_profile(session_id) is None:
+            profile = AuthorProfile(
+                session_id=session_id, onboarding_status="not_started", revision=1,
+                ready_for_achievement=False, style_sync=_skipped_sync(),
+                display_name=_display_name(claims),
+            )
+            self.store.save_profile(profile, {"linkedin": [], "x": []},
+                                    created.isoformat())
         return session_id
 
     def create_session(self) -> SessionCreated:
