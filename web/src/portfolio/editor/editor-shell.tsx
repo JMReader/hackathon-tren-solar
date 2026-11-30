@@ -25,7 +25,7 @@ import { PortfolioEditor } from "./editor"
 const toItem = (a: Achievement) => ({
   achievement_id: a.id,
   title: defaultAchievementTitle(a),
-  occurred_on: null,
+  occurred_on: a.occurred_on,
   show_photo: true,
 })
 
@@ -39,9 +39,11 @@ async function loadOrCreatePortfolio(
     return current
   }
   const displayName =
-    (profile.profession?.trim().length ?? 0) >= 2
-      ? profile.profession!.trim()
-      : "Tu portfolio"
+    (profile.display_name?.trim().length ?? 0) >= 2
+      ? profile.display_name!.trim()
+      : (profile.profession?.trim().length ?? 0) >= 2
+        ? profile.profession!.trim()
+        : "Tu portfolio"
   const created = await createPortfolio({
     display_name: displayName,
     headline: profile.profession,

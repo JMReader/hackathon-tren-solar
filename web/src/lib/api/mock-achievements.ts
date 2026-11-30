@@ -38,6 +38,67 @@ const CODING = ["programé", "maqueté", "desarrollé", "implementé", "constru�
 const TECH = ["react", "figma", "python", "typescript", "javascript", "next.js", "node", "tailwind", "postgres", "supabase", "flutter"]
 const UNMEASURED = ["no medimos", "todavía no", "aún no", "sin métricas"]
 
+// Mirrors FakeLLM._suggested_title / _occurred_on in api/app/llm/fake.py.
+const TITLE_VERBS = [
+  "hicimos", "armamos", "creamos", "desarrollamos", "construimos", "lanzamos",
+  "presentamos", "ganamos", "hice", "armé", "creé", "construí", "desarrollé",
+  "implementé", "lancé", "programé", "maqueté", "diseñé", "rediseñé", "mejoré",
+  "optimicé", "migré", "deployé", "testeé", "lideré", "organicé", "documenté",
+  "presenté", "escribí", "me encargué",
+]
+const TITLE_VERBS_RE = new RegExp(`\\b(${TITLE_VERBS.join("|")})\\b`, "i")
+const LEADING_WORDS = /^(?:(?:una?|unos|unas|el|la|los|las|todas|todos|mi|mis|de|del|en|con|para|por|que)\s+)+/i
+const MONTH_NUM: Record<string, string> = {
+  enero: "01", febrero: "02", marzo: "03", abril: "04", mayo: "05", junio: "06",
+  julio: "07", agosto: "08", septiembre: "09", setiembre: "09", octubre: "10",
+  noviembre: "11", diciembre: "12",
+}
+const MONTH_RE = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/
+const ISO_YM = /\b(20\d\d)[-/](0[1-9]|1[0-2])\b/
+const MY_ISO = /\b(0[1-9]|1[0-2])[-/](20\d\d)\b/
+
+function fit80(text: string): string {
+  if (text.length <= 80) return text
+  const head = text.slice(0, 77)
+  const trimmed = head.includes(" ") ? head.slice(0, head.lastIndexOf(" ")) : head
+  return `${trimmed.replace(/[\s.,;:]+$/, "")}...`
+}
+
+const capitalize = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text)
+
+function suggestedTitle(sentences: string[]): string | null {
+  for (const sentence of sentences) {
+    const m = TITLE_VERBS_RE.exec(sentence.toLowerCase())
+    if (!m) continue
+    let obj = sentence.slice(m.index + m[0].length)
+    const cut = TITLE_VERBS_RE.exec(obj.toLowerCase())
+    if (cut) obj = obj.slice(0, cut.index)
+    obj = obj.split(/[:;]/)[0]
+    obj = obj.replace(/^[\s.,;:!?]+|[\s.,;:!?]+$/, "").replace(/[\s,;:]+(?:y|e)$/i, "")
+    obj = obj.replace(LEADING_WORDS, "").replace(/^[\s.,;:!?]+|[\s.,;:!?]+$/, "")
+    if (obj.length < 3) continue
+    return capitalize(fit80(obj))
+  }
+  return sentences.length ? capitalize(fit80(sentences[0])) : null
+}
+
+function occurredOn(transcript: string): string | null {
+  const iso = ISO_YM.exec(transcript)
+  if (iso) return `${iso[1]}-${iso[2]}`
+  const my = MY_ISO.exec(transcript)
+  if (my) return `${my[2]}-${my[1]}`
+  const low = transcript.toLowerCase()
+  const month = MONTH_RE.exec(low)
+  const year = /\b20\d\d\b/.exec(low)
+  return month && year ? `${year[0]}-${MONTH_NUM[month[1]]}` : null
+}
+
+const splitSentences = (transcript: string) =>
+  transcript
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim().replace(/\.$/, ""))
+    .filter((s) => s.length >= 4)
+
 function category(sentence: string): FactCategory | null {
   if (has(sentence, ["aprendí", "aprendimos", "entendí"])) return "learning"
   if (has(sentence, FIRST_PERSON)) return "role"
@@ -48,10 +109,7 @@ function category(sentence: string): FactCategory | null {
 }
 
 function extract(transcript: string): { facts: Fact[]; questions: OpenQuestion[] } {
-  const sentences = transcript
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((s) => s.trim().replace(/\.$/, ""))
-    .filter((s) => s.length >= 4)
+  const sentences = splitSentences(transcript)
   const facts: Fact[] = []
   for (const sentence of sentences) {
     const cat = category(sentence)
@@ -154,6 +212,8 @@ export async function createAchievement(request: Request): Promise<Response> {
     transcript,
     facts,
     open_questions: questions,
+    suggested_title: suggestedTitle(splitSentences(transcript)),
+    occurred_on: occurredOn(transcript),
     error: null,
   }
   store.achievements.set(achievement.id, { owner: s.id, value: achievement, updatedAt: Date.now() })

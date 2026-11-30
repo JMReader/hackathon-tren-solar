@@ -8,8 +8,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonStyles } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { CopyButton } from "@/components/ui/copy-button"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import {
@@ -27,11 +30,15 @@ import {
   useUpdateDraft,
 } from "@/lib/api/achievements"
 import { useConnectSocial, useSocialConnection } from "@/lib/api/hooks"
-import type { AuthorProfile, Draft, Platform } from "@/lib/api/types"
+import type { Achievement, AuthorProfile, Draft, Platform } from "@/lib/api/types"
 import { getPhotoPreview } from "@/lib/photo-preview"
 import { useIsClient } from "@/lib/use-is-client"
 import { cn } from "@/lib/utils"
+import { defaultAchievementTitle } from "@/portfolio/build-preview"
+import { CvUploadField } from "@/portfolio/editor/cv-gate"
+import type { PortfolioRecord } from "@/portfolio/portfolio-api"
 import { getDeclinedAchievements, setAchievementDeclined } from "@/portfolio/storage"
+import { formatOccurredOn } from "@/portfolio/theme"
 import { PageSkeleton, useAppSession } from "./common"
 import { AppPage, CreateSteps, PageTitle } from "./shell"
 
@@ -308,6 +315,133 @@ function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>
   )
 }
 
+function PortfolioCard({
+  achievement,
+  profile,
+  portfolio,
+  sessionId,
+}: {
+  achievement: Achievement
+  profile: AuthorProfile | undefined
+  portfolio: PortfolioRecord | null | undefined
+  sessionId: string | undefined
+}) {
+  const isClient = useIsClient()
+  const addToPortfolio = useAddToPortfolio(achievement.id, sessionId)
+  const item = portfolio?.items.find((i) => i.achievement_id === achievement.id)
+  const needsRepublish = portfolio?.status === "published" && portfolio.published_revision !== portfolio.revision
+  const publicHref = portfolio?.status === "published" ? (portfolio.public_url ?? (portfolio.slug ? `/p/${portfolio.slug}` : null)) : null
+  const hasCv = Boolean(profile?.cv_document) || Boolean(portfolio?.has_cv)
+
+  const [declinedIds, setDeclinedIds] = useState<string[] | null>(null)
+  const declined = (declinedIds ?? (isClient ? getDeclinedAchievements() : [])).includes(achievement.id)
+  const on = !declined
+  const setOn = (next: boolean) => {
+    setAchievementDeclined(achievement.id, !next)
+    setDeclinedIds(getDeclinedAchievements())
+  }
+
+  const [title, setTitle] = useState(() => achievement.suggested_title?.trim() || defaultAchievementTitle(achievement))
+  const [month, setMonth] = useState(() => achievement.occurred_on?.slice(0, 7) ?? "")
+  const titleTrim = title.trim()
+  const titleValid = titleTrim.length >= 3 && titleTrim.length <= 80
+
+  return (
+    <Card className="mt-6 gap-4 p-5">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-7 items-center justify-center rounded-lg bg-ink text-paper">
+          <LayoutTemplate aria-hidden className="size-4" />
+        </span>
+        <span className="text-sm font-medium text-ink">Tu portfolio</span>
+        <span className="ml-auto">
+          {item ? (
+            <Badge variant="accent">
+              <Check aria-hidden /> Sumado
+            </Badge>
+          ) : (
+            <Badge variant="neutral">Tercera salida</Badge>
+          )}
+        </span>
+      </div>
+
+      {item ? (
+        <>
+          <p className="text-[15px] leading-relaxed text-ink">
+            “{item.title}”
+            {item.occurred_on && <span className="text-ink-muted"> · {formatOccurredOn(item.occurred_on)}</span>}
+          </p>
+          <p className="text-[13px] leading-relaxed text-ink-muted">
+            {needsRepublish
+              ? "Sumado — publicá de nuevo para actualizar tu link."
+              : publicHref
+                ? "Sumado. Ya está en tu página pública."
+                : "Sumado al borrador."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/app/portfolio" className={buttonStyles({ variant: "outline", size: "sm" })}>
+              {needsRepublish ? "Actualizar página" : "Ver portfolio"}
+            </Link>
+            {publicHref && !needsRepublish && (
+              <Link href={publicHref} target="_blank" className={buttonStyles({ variant: "ghost", size: "sm" })}>
+                Abrir tu página <ExternalLink aria-hidden />
+              </Link>
+            )}
+          </div>
+        </>
+      ) : !hasCv ? (
+        <>
+          <p className="text-[13px] leading-relaxed text-ink">
+            Subí tu CV para tener portfolio: queda privado y sólo lo baja quien vos quieras.
+          </p>
+          {sessionId && <CvUploadField sessionId={sessionId} label="Tu CV" />}
+          <p className="text-xs leading-relaxed text-ink-muted">Los posts de LinkedIn y X ya están listos arriba: no necesitan CV.</p>
+        </>
+      ) : (
+        <>
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-ink">
+            <Switch checked={on} disabled={addToPortfolio.isPending} onCheckedChange={(next) => setOn(Boolean(next))} />
+            Sumar a mi portfolio
+          </label>
+          {on ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+                <Field invalid={!titleValid}>
+                  <FieldLabel>Título</FieldLabel>
+                  <Input value={title} onValueChange={(value) => setTitle(value)} maxLength={80} disabled={addToPortfolio.isPending} />
+                  {!titleValid && <FieldError>El título necesita entre 3 y 80 caracteres.</FieldError>}
+                </Field>
+                <Field>
+                  <FieldLabel>Cuándo fue</FieldLabel>
+                  <Input type="month" value={month} placeholder="AAAA-MM" onValueChange={(value) => setMonth(value)} disabled={addToPortfolio.isPending} />
+                  <FieldDescription>Mes y año, opcional.</FieldDescription>
+                </Field>
+              </div>
+              <p className="text-[13px] leading-relaxed text-ink-muted">
+                Van los mismos hechos que aprobaste.{" "}
+                {portfolio?.status === "published"
+                  ? "Tu página pública no cambia hasta que la actualices."
+                  : "Nadie lo ve hasta que publiques tu portfolio."}
+              </p>
+              <div className="flex justify-end">
+                <Button
+                  variant="dark"
+                  size="sm"
+                  disabled={!titleValid || addToPortfolio.isPending}
+                  onClick={() => void addToPortfolio.mutateAsync({ title: titleTrim, occurred_on: month }).catch(() => null)}
+                >
+                  {addToPortfolio.isPending ? "Sumando…" : "Sumarlo"}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="text-[13px] leading-relaxed text-ink-muted">Este logro no va a tu portfolio.</p>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
 export function PublishAchievement() {
   const { id } = useParams<{ id: string }>()
   const { sessionId, profile, isLoading } = useAppSession()
@@ -316,21 +450,12 @@ export function PublishAchievement() {
   const entry = useAchievementEntries(sessionId).find((e) => e.id === id)
   const generate = useApproveAndDraft(id, sessionId)
   const portfolio = useStoredPortfolio(sessionId)
-  const inPortfolio = portfolio.data?.items.some((item) => item.achievement_id === id) ?? false
-  const needsRepublish = portfolio.data?.status === "published" && portfolio.data.published_revision !== portfolio.data.revision
-  const addToPortfolio = useAddToPortfolio(id, sessionId)
-  const [declinedIds, setDeclinedIds] = useState<string[] | null>(null)
-  const declined = (declinedIds ?? (isClient ? getDeclinedAchievements() : [])).includes(id)
-  const decline = (value: boolean) => {
-    setAchievementDeclined(id, value)
-    setDeclinedIds(getDeclinedAchievements())
-  }
   const photo = isClient ? getPhotoPreview(achievement.data?.photo_id) : null
 
   return (
     <AppPage>
       <CreateSteps current={3} />
-      <PageTitle title="Tus posts, listos" lead="Editá lo que quieras y publicalos con tu cuenta, o copiá el texto y pegalo en cada red con la foto." />
+      <PageTitle title="Tus posts, listos" lead="Un audio, tres salidas: editá lo que quieras, publicalo con tu cuenta y sumalo a tu portfolio." />
 
       {isLoading || achievement.isPending ? (
         <div className="mt-8">
@@ -362,52 +487,7 @@ export function PublishAchievement() {
       )}
 
       {achievement.data?.status === "approved" && entry?.drafts && !portfolio.isPending && (
-        <Card variant="muted" className="mt-6 gap-4 p-5 sm:flex-row sm:items-center">
-          <LayoutTemplate aria-hidden className="size-5 shrink-0 text-ink-muted max-sm:hidden" />
-          {inPortfolio ? (
-            <>
-              <p className="flex-1 text-[13px] leading-relaxed text-ink">
-                {needsRepublish
-                  ? "Este logro ya está en tu portfolio. Tu página pública todavía muestra la versión anterior."
-                  : "Este logro ya está en tu portfolio."}
-              </p>
-              <Link href="/app/portfolio" className={buttonStyles({ variant: "outline", size: "sm" })}>
-                {needsRepublish ? "Actualizar página" : "Ver portfolio"}
-              </Link>
-            </>
-          ) : !profile?.cv_document ? (
-            <>
-              <p className="flex-1 text-[13px] leading-relaxed text-ink">Para sumar este logro a tu portfolio falta tu CV.</p>
-              <Link href="/app/portfolio" className={buttonStyles({ variant: "outline", size: "sm" })}>
-                Subir CV
-              </Link>
-            </>
-          ) : declined ? (
-            <>
-              <p className="flex-1 text-[13px] leading-relaxed text-ink-muted">No sumaste este logro a tu portfolio.</p>
-              <Button variant="ghost" size="sm" onClick={() => void addToPortfolio.mutateAsync().then(() => decline(false)).catch(() => null)}>
-                Sumarlo
-              </Button>
-            </>
-          ) : (
-            <>
-              <div className="flex-1">
-                <p className="text-[15px] font-medium text-ink">¿Lo sumamos también a tu portfolio?</p>
-                <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
-                  Van los mismos hechos que aprobaste. {portfolio.data?.status === "published" ? "Tu página pública no cambia hasta que la actualices." : "Nadie lo ve hasta que publiques tu portfolio."}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="ghost" size="sm" onClick={() => decline(true)}>
-                  No por ahora
-                </Button>
-                <Button variant="dark" size="sm" onClick={() => addToPortfolio.mutateAsync().catch(() => null)}>
-                  Sí, sumarlo
-                </Button>
-              </div>
-            </>
-          )}
-        </Card>
+        <PortfolioCard achievement={achievement.data} profile={profile} portfolio={portfolio.data} sessionId={sessionId} />
       )}
 
       <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-hairline pt-5 pb-2 lg:mt-auto lg:py-6">

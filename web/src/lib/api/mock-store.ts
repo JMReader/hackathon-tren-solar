@@ -47,6 +47,7 @@ interface StoredSession {
   expiresAt: string
   revision: number
   onboardingStatus: OnboardingStatus
+  displayName: string | null
   profession: string | null
   photoId: string | null
   writingSample: string | null
@@ -118,6 +119,7 @@ export function createSession(): SessionCreated {
     expiresAt,
     revision: 1,
     onboardingStatus: "not_started",
+    displayName: null,
     profession: null,
     photoId: null,
     writingSample: null,
@@ -133,6 +135,7 @@ export function createSession(): SessionCreated {
 export function stampDemoDisplayName(sessionId: string, displayName: string): boolean {
   const session = store.sessions.get(sessionId)
   if (!session) return false
+  session.displayName = displayName
   session.profession = displayName
   session.voiceContext = {
     language: "es-AR",
@@ -163,6 +166,7 @@ export function toProfile(s: StoredSession): AuthorProfile {
     onboarding_status: s.onboardingStatus,
     revision: s.revision,
     ready_for_achievement: readyForAchievement(s),
+    display_name: s.displayName,
     profession: s.profession,
     photo_id: s.photoId,
     writing_sample: s.writingSample,
@@ -214,6 +218,16 @@ export async function updateProfile(
       "La profesión necesita al menos 2 caracteres",
     )
   if (
+    body.display_name !== undefined &&
+    body.display_name !== null &&
+    (body.display_name.length < 2 || body.display_name.length > 60)
+  )
+    return apiError(
+      400,
+      "display_name_invalid",
+      "El nombre tiene que tener entre 2 y 60 caracteres",
+    )
+  if (
     typeof body.writing_sample === "string" &&
     body.writing_sample.length < 20 &&
     !hasSamplePosts(s)
@@ -224,6 +238,7 @@ export async function updateProfile(
       "La muestra de escritura necesita al menos 20 caracteres",
     )
 
+  if (body.display_name !== undefined) s.displayName = body.display_name
   if (body.profession !== undefined) s.profession = body.profession
   if (body.writing_sample !== undefined) s.writingSample = body.writing_sample
   mutate(s)

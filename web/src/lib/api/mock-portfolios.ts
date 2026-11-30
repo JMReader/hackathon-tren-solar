@@ -98,21 +98,27 @@ export function getCurrentPortfolio(request: Request): Response {
 
 type AddOutcome = "created" | "added" | "already_present" | "cv_required" | "full"
 
-/** Mirrors PortfolioService.add_achievement. */
+/** Mirrors PortfolioService.add_achievement: title from suggested_title or the first fact. */
 export function addApprovedToPortfolio(s: Session, achievement: Achievement): AddOutcome {
   if (!s.cvDocument) return "cv_required"
   const first = achievement.facts[0]?.text.trim() ?? ""
-  const title = first.length < 3 ? "Mi logro" : first.length > 80 ? `${first.slice(0, 77)}...` : first
-  const item: PortfolioItem = { achievement_id: achievement.id, title, occurred_on: null, show_photo: true }
+  const fallback = first.length < 3 ? "Mi logro" : first.length > 80 ? `${first.slice(0, 77)}...` : first
+  const suggested = achievement.suggested_title?.trim() ?? ""
+  const item: PortfolioItem = {
+    achievement_id: achievement.id,
+    title: suggested.length >= 3 ? suggested.slice(0, 80) : fallback,
+    occurred_on: achievement.occurred_on,
+    show_photo: true,
+  }
   const row = latestOf(s)
   if (!row) {
-    const profession = s.profession?.trim() ?? ""
+    const name = s.displayName?.trim() ?? ""
     const created: Row = {
       owner: s.id,
       id: `pf_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`,
       status: "draft",
       revision: 1,
-      display_name: profession.length >= 2 ? profession.slice(0, 60) : "Tu portfolio",
+      display_name: name.length >= 2 ? name.slice(0, 60) : "Tu portfolio",
       headline: null,
       items: [item],
       template_id: "esencial",
