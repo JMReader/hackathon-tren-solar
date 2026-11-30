@@ -127,7 +127,7 @@ class SessionService:
         profile = AuthorProfile(
             session_id=session_id, onboarding_status="not_started", revision=1,
             ready_for_achievement=False, style_sync=_skipped_sync(),
-            profession=display_name,
+            display_name=display_name,
         )
         self.store.save_profile(profile, {"linkedin": [], "x": []}, created.isoformat())
         return session_id

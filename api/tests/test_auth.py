@@ -98,11 +98,30 @@ def test_jwt_valido_crea_owner_persistente(supabase_client):
     assert resp.json()["session_id"] == f"usr_{USER_A}"
 
 
-def test_jwt_nombre_de_google_precarga_profesion(supabase_client):
+def test_jwt_nombre_de_google_va_a_display_name(supabase_client):
     token = make_token(user_metadata={"full_name": "Juan Coro", "avatar_url": "x"})
     resp = supabase_client.get("/api/v1/session/profile", headers=bearer(token))
     assert resp.status_code == 200
-    assert resp.json()["profession"] == "Juan Coro"
+    assert resp.json()["display_name"] == "Juan Coro"
+    assert resp.json()["profession"] is None
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, "dev"),
+        ({"SUPABASE_URL": "https://x.supabase.co"}, "dev"),
+        ({"SUPABASE_JWT_SECRET": "s"}, "supabase"),
+        ({"VERCEL_ENV": "production", "SUPABASE_URL": "https://x.supabase.co"}, "supabase"),
+        ({"VERCEL_ENV": "production", "AUTH_MODE": "dev"}, "dev"),
+        ({"SUPABASE_JWT_SECRET": "s", "AUTH_MODE": "dev"}, "dev"),
+        ({"VERCEL_ENV": "preview"}, "dev"),
+    ],
+)
+def test_resolved_auth_mode(env, expected):
+    from app.config import Settings
+
+    assert Settings.from_env(env).resolved_auth_mode == expected
 
 
 def test_sin_credenciales_supabase_mode_rechaza(supabase_client):
