@@ -74,6 +74,7 @@ function SideNav({ pathname }: { pathname: string }) {
 function BottomNav({ pathname }: { pathname: string }) {
   return (
     <nav
+      data-app-nav
       aria-label="Secciones"
       className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden"
     >

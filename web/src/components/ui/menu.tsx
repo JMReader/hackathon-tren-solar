@@ -13,7 +13,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 const itemClasses =
-  "flex h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm text-ink outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-fill-soft-hover data-destructive:text-danger [&_svg]:size-4 [&_svg]:shrink-0"
+  "flex h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-ink outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-45 data-highlighted:bg-fill-soft-hover data-destructive:text-danger [&_svg]:size-4 [&_svg]:shrink-0"
 
 function MenuContent({ className, sideOffset = 6, ...props }: ComponentProps<typeof MenuContentPrimitive>) {
   return (

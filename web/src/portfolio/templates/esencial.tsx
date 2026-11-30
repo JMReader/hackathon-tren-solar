@@ -25,6 +25,10 @@ export function Esencial({ portfolio }: TemplateProps) {
                 <h2 className="font-display text-[1.75rem] leading-[1.1] font-normal tracking-[-0.02em] text-balance">{item.title}</h2>
                 {item.occurred_on && <p className="shrink-0 text-sm text-(--pf-muted) tabular-nums">{formatOccurredOn(item.occurred_on)}</p>}
               </div>
+              {item.photo_url && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={item.photo_url} alt={`Foto de ${item.title}`} className="mt-6 aspect-[16/10] w-full max-w-md rounded-xl object-cover" />
+              )}
               <dl className="mt-6 flex flex-col">
                 {item.facts.map((fact) => (
                   <div key={fact.text} className="grid gap-x-6 gap-y-1 border-t border-(--pf-ink)/12 py-4 first:border-t-0 first:pt-0 @md:grid-cols-[7.5rem_minmax(0,1fr)]">

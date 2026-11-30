@@ -119,26 +119,26 @@ function Recorder({
           </p>
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-3 px-4 pt-7 pb-5 sm:px-5">
+        <div className="flex flex-col items-center gap-2.5 px-4 pt-5 pb-4 sm:px-5">
           <div className={cn("transition-[scale] duration-500 ease-out", recording ? "scale-105" : "scale-100")}>
             <Orb
               state={recording ? "listening" : "idle"}
               getVolume={recording ? getVolume : undefined}
               inverted
-              className="size-40 sm:size-48"
+              className="size-36 sm:size-48"
               label={recording ? "Grabando: el orbe reacciona a tu voz" : "Listo para grabar"}
             />
           </div>
           <p
             className={cn(
-              "font-display text-[30px] font-light tracking-display tabular-nums",
+              "font-display text-[26px] font-light tracking-display tabular-nums sm:text-[30px]",
               recording ? "text-inverse" : "text-on-dark-muted",
             )}
           >
             {formatDuration(recorder.elapsed)}
             {recording && <span className="ml-2 text-base text-on-dark-muted">/ {formatDuration(MAX_SECONDS)}</span>}
           </p>
-          <p aria-live="polite" className="min-h-[3.25rem] max-w-[46ch] text-center font-display text-[16px] leading-relaxed text-on-dark italic">
+          <p aria-live="polite" className="min-h-[2.75rem] max-w-[46ch] text-center font-display text-[16px] leading-relaxed text-on-dark italic">
             {recording ? (
               speech.transcript || speech.interim ? (
                 <>
@@ -295,6 +295,7 @@ export function CreateAchievement() {
       </AppPage>
     )
 
+  const recording = recorder.status === "recording"
   const hasAudio = recorder.status === "stopped" && Boolean(recorder.blob)
   const hasInput = mode === "speak" ? hasAudio : text.trim().length >= MIN_TEXT
   const missing: string[] = []
@@ -409,16 +410,31 @@ export function CreateAchievement() {
       )}
 
       {!onboardingBlocked && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-5 mt-8 flex flex-col gap-2 rounded-b-[22px] bg-paper/95 px-5 pt-4 pb-5 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-auto lg:rounded-none lg:border-t lg:border-hairline lg:bg-transparent lg:px-0 lg:py-6 lg:backdrop-blur-none">
-          {missing.length > 0 && (
+        <div
+          data-app-actions
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-5 mt-8 flex flex-col gap-2 rounded-b-[22px] bg-paper/95 px-5 pt-4 pb-5 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-auto lg:rounded-none lg:border-t lg:border-hairline lg:bg-transparent lg:px-0 lg:py-6 lg:backdrop-blur-none"
+        >
+          {(recording || missing.length > 0) && (
             <p aria-live="polite" className="text-right text-xs text-ink-muted">
-              Falta {missing.join(" y ")}.
+              {recording ? "Grabando: tocá «Terminar» cuando esté listo." : `Falta ${missing.join(" y ")}.`}
             </p>
           )}
           <div className="flex justify-end">
-            <Button size="lg" disabled={missing.length > 0} onClick={submit}>
-              Continuar <ArrowRight aria-hidden />
-            </Button>
+            {mode === "speak" && !hasAudio ? (
+              recording ? (
+                <Button size="lg" variant="dark" onClick={recorder.stop}>
+                  <Square aria-hidden className="fill-current" /> Terminar
+                </Button>
+              ) : (
+                <Button size="lg" disabled={recorder.status === "requesting"} onClick={() => void recorder.start()}>
+                  <Mic aria-hidden /> Grabar logro
+                </Button>
+              )
+            ) : (
+              <Button size="lg" disabled={missing.length > 0} onClick={submit}>
+                Continuar <ArrowRight aria-hidden />
+              </Button>
+            )}
           </div>
         </div>
       )}

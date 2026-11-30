@@ -16,12 +16,12 @@ import { Skeleton } from "./skeleton"
 function DatePicker({ className, ...props }: ComponentProps<typeof DatePickerPrimitive>) {
   // ui-sdk renders aria-describedby on the server only for a picker in a Field, so it mounts on the client.
   const isClient = useIsClient()
-  if (!isClient) return <Skeleton className="h-10 w-full rounded-[14px]" />
+  if (!isClient) return <Skeleton className="h-11 w-full rounded-[14px]" />
   return (
     <DatePickerPrimitive {...props}>
         <div
           className={cn(
-            "control flex h-10 w-full items-center gap-1 pr-1 pl-3.5 has-[[data-slot=date-picker-trigger]:focus-visible]:border-accent-strong",
+            "control flex h-11 w-full items-center gap-1 pr-1 pl-3.5 has-[[data-slot=date-picker-trigger]:focus-visible]:border-accent-strong",
             className,
           )}
         >

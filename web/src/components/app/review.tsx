@@ -263,7 +263,10 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
         </aside>
       </div>
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-5 mt-8 flex flex-col gap-2 rounded-b-[22px] bg-paper/95 px-5 pt-4 pb-5 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-auto lg:rounded-none lg:border-t lg:border-hairline lg:bg-transparent lg:px-0 lg:py-6 lg:backdrop-blur-none">
+      <div
+        data-app-actions
+        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] -mx-5 mt-8 flex flex-col gap-2 rounded-b-[22px] bg-paper/95 px-5 pt-4 pb-5 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:mt-auto lg:rounded-none lg:border-t lg:border-hairline lg:bg-transparent lg:px-0 lg:py-6 lg:backdrop-blur-none"
+      >
         <p aria-live="polite" className="text-right text-xs text-ink-muted">
           {achievement.facts.length === 0
             ? "Agregá al menos un hecho."

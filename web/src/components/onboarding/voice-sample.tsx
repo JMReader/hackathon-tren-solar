@@ -204,7 +204,7 @@ function VoiceSample({
               ) : stopped ? (
                 "Listo. Revisá abajo lo que entendimos."
               ) : (
-                "“Contá algo como se lo contarías a alguien. Por ejemplo, cómo ganaste algo en una hackathon.”"
+                "“Contá algo como se lo contarías a alguien. Por ejemplo, un trabajo que hiciste o algo que aprendiste hace poco.”"
               )}
             </p>
           </div>
@@ -254,7 +254,7 @@ function VoiceSample({
             name="writing_sample"
             value={value}
             rows={mode === "speak" ? 4 : 6}
-            placeholder="Ej: gané una hackathon armando una app en 24 horas con gente que recién conocía…"
+            placeholder="Ej: ayudé a cablear el tablero nuevo de un taller y dejé todo identificado…"
             onChange={(e) => onChange(e.target.value)}
             onBlur={() => {
               setTouched(true)
