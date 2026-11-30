@@ -37,6 +37,7 @@ import {
   useDraftPublications,
   usePublishDraft,
   useStoredPortfolio,
+  useResolveNotPublished,
   useUpdateDraft,
 } from "@/lib/api/achievements"
 import { useConnectSocial, useSocialConnection } from "@/lib/api/hooks"
@@ -120,6 +121,8 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
   const assisted = useAssistedShare(draft.id, sessionId, !succeeded)
   const inFlight = publish.isPending || latest?.status === "publishing"
   const failed = !succeeded && latest?.status === "failed"
+  const uncertain = !succeeded && latest?.status === "unknown"
+  const resolve = useResolveNotPublished(draft.id)
 
   const onPublish = () =>
     publish.mutate(undefined, { onError: publishErrorHandler(net, connection, publications) })
@@ -153,7 +156,7 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
               : "Sale con el texto y la foto tal como están arriba."}
           </p>
           <div>
-            <Button size="lg" disabled={editing || inFlight} onClick={onPublish}>
+            <Button size="lg" disabled={editing || inFlight || uncertain} onClick={onPublish}>
               <Send aria-hidden /> {inFlight ? "Publicando…" : failed ? `Reintentar en ${net.name}` : `Publicar en ${net.name}`}
             </Button>
           </div>
@@ -175,10 +178,15 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
           {latest?.error?.message ?? "La última publicación falló. Podés reintentar."}
         </p>
       )}
-      {!succeeded && latest?.status === "unknown" && (
-        <p role="alert" className="text-xs leading-relaxed text-ink-muted">
-          No confirmamos si el último intento llegó a {net.name}. Verificá tu perfil antes de reintentar.
-        </p>
+      {uncertain && latest && (
+        <div role="alert" className="flex flex-col gap-2">
+          <p className="text-xs leading-relaxed text-ink-muted">
+            No confirmamos si el último intento llegó a {net.name}. Mirá tu perfil: si el post está, ya quedó; si no está, avisanos y lo podés publicar de nuevo.
+          </p>
+          <Button variant="outline" size="sm" className="self-start" disabled={resolve.isPending} onClick={() => resolve.mutate(latest.id)}>
+            {resolve.isPending ? "Actualizando…" : `No salió en ${net.name}`}
+          </Button>
+        </div>
       )}
       {assisted.data && !succeeded && (
         <a
@@ -200,9 +208,11 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
 function PublishAll({
   drafts,
   publish,
+  editing,
 }: {
   drafts: Record<Platform, Draft>
   publish: Record<Platform, PublishMutation>
+  editing: boolean
 }) {
   const { sessionId } = useAppSession()
   const pathname = usePathname()
@@ -230,9 +240,10 @@ function PublishAll({
       succeeded,
       failed: !succeeded && latest?.status === "failed",
       inFlight: publish[platform].isPending || latest?.status === "publishing",
+      uncertain: !succeeded && latest?.status === "unknown",
     }
   })
-  const pending = nets.filter((n) => n.connected && !n.succeeded)
+  const pending = nets.filter((n) => n.connected && !n.succeeded && !n.uncertain)
   const blocked = nets.filter((n) => !n.connected && !n.succeeded && n.connectable)
   const unavailable = nets.filter((n) => !n.connected && !n.succeeded && !n.connectable)
   const anyInFlight = nets.some((n) => n.inFlight)
@@ -259,6 +270,8 @@ function PublishAll({
               ? " · publicando…"
               : n.succeeded
                 ? " · publicado"
+                : n.uncertain
+                  ? " · sin confirmar"
                 : n.failed
                   ? " · falló"
                   : n.connected
@@ -269,6 +282,11 @@ function PublishAll({
           </Badge>
         ))}
       </div>
+      {editing && ctaLabel && (
+        <p role="status" className="text-[13px] leading-relaxed text-ink">
+          Guardá o descartá los cambios del post antes de publicar.
+        </p>
+      )}
       <p className="text-[13px] leading-relaxed text-ink-muted">
         Cada red confirma por su lado: si una falla, la otra no se traba. Si alguna no está conectada o no permite
         publicar desde la app, abajo podés copiar el texto y descargar la foto.
@@ -278,7 +296,7 @@ function PublishAll({
           <AlertDialog>
             <AlertDialogTrigger
               className={buttonStyles({ size: "lg" }) + " w-full sm:w-auto"}
-              disabled={anyInFlight}
+              disabled={anyInFlight || editing}
             >
               <Send aria-hidden /> {ctaLabel}
             </AlertDialogTrigger>
@@ -324,6 +342,7 @@ function PublishAll({
 function DraftCard({
   draft,
   publish,
+  onEditingChange,
   profile,
   photo,
   avatar,
@@ -331,13 +350,18 @@ function DraftCard({
 }: {
   draft: Draft
   publish: PublishMutation
+  onEditingChange?: (editing: boolean) => void
   profile?: AuthorProfile
   photo: string | null
   avatar: string | null
   className?: string
 }) {
   const update = useUpdateDraft(draft.id)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditingState] = useState(false)
+  const setEditing = (value: boolean) => {
+    setEditingState(value)
+    onEditingChange?.(value)
+  }
   const [text, setText] = useState(draft.body)
   const net = NETWORK[draft.platform]
   const length = editing ? text.length : draft.char_count
@@ -461,11 +485,12 @@ function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>
   const avatar = usePhotoUrl(profile?.photo_id)
   const drafts = [linkedin, x]
   const publish: Record<Platform, PublishMutation> = { linkedin: publishLinkedin, x: publishX }
+  const [editing, setEditing] = useState<Record<Platform, boolean>>({ linkedin: false, x: false })
 
   return (
     <div className="mt-6 flex flex-col gap-4 lg:mt-8">
       {linkedin.data && x.data && (
-        <PublishAll drafts={{ linkedin: linkedin.data, x: x.data }} publish={publish} />
+        <PublishAll drafts={{ linkedin: linkedin.data, x: x.data }} publish={publish} editing={editing.linkedin || editing.x} />
       )}
       <SegmentedControl
         value={active}
@@ -492,6 +517,7 @@ function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>
               key={q.data.id}
               draft={q.data}
               publish={publish[platform]}
+              onEditingChange={(value) => setEditing((prev) => (prev[platform] === value ? prev : { ...prev, [platform]: value }))}
               profile={profile}
               photo={photo}
               avatar={avatar}

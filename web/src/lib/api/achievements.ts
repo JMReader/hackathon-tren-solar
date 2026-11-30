@@ -257,6 +257,19 @@ export function useDraftPublications(draftId: string | undefined, sessionId: str
   })
 }
 
+/** El envío quedó en duda (unknown) y la persona verificó que no salió: libera el borrador para reintentar. */
+export function useResolveNotPublished(draftId: string | undefined) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (publicationId: string) =>
+      apiFetch<Publication>(`/publications/${publicationId}/resolution`, { method: "POST", json: { outcome: "not_published" } }),
+    onSettled: () => {
+      if (draftId) void queryClient.invalidateQueries({ queryKey: publicationsKey(draftId) })
+    },
+    onError: (error) => toast.error("No pudimos actualizar el estado", { description: apiErrorMessage(error, "Probá de nuevo en un momento.") }),
+  })
+}
+
 export function usePublishDraft(draft: Draft | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
