@@ -32,7 +32,7 @@ from app.models import ExtractedFact, ExtractedQuestion, ExtractionResult
 from app.service import quote_grounded
 from app.stt.fake import FakeTranscriber
 from app.style_reader import FakeStyleReader
-from conftest import approve, complete_onboarding, create_text
+from tests.conftest import approve, complete_onboarding, create_text
 
 
 @dataclass(frozen=True)

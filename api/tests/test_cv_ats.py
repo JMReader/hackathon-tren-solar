@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 
 import pytest
-from conftest import approve, create_text, validate_schema
+from tests.conftest import approve, create_text, validate_schema
 from fpdf import FPDF
 from pypdf import PdfReader
 
