@@ -1,8 +1,10 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, type ReactNode } from "react"
 import { Spinner } from "@/components/ui/spinner"
+import { signOut as forgetLocal } from "@/lib/api/client"
 import { getSupabase, isSupabaseAuth } from "@/lib/auth/supabase"
 
 /**
@@ -12,6 +14,7 @@ import { getSupabase, isSupabaseAuth } from "@/lib/auth/supabase"
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [ready, setReady] = useState(() => !isSupabaseAuth())
 
   useEffect(() => {
@@ -22,14 +25,20 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return
-      if (session) setReady(true)
-      else router.replace("/login")
+      if (session) {
+        setReady(true)
+        return
+      }
+      // Otra cuenta en la misma pestaña no debe ver los datos cacheados de la anterior.
+      forgetLocal()
+      queryClient.clear()
+      router.replace("/login")
     })
     return () => {
       active = false
       subscription.unsubscribe()
     }
-  }, [router])
+  }, [router, queryClient])
 
   if (!ready) {
     return (

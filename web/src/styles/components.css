@@ -143,13 +143,15 @@ body:has([data-onboarding-actions]) [data-slot="toast-region"][data-side="bottom
   bottom: calc(6.5rem + env(safe-area-inset-bottom));
 }
 
-/* App shell: keep toasts above the bottom nav and the sticky action bars. */
-body:has([data-app-nav]) [data-slot="toast-region"][data-side="bottom"] {
-  bottom: calc(5.5rem + env(safe-area-inset-bottom));
-}
-body:has([data-app-actions]) [data-slot="toast-region"][data-side="bottom"] {
-  bottom: calc(12.5rem + env(safe-area-inset-bottom));
-}
-body:has([data-app-actions="low"]) [data-slot="toast-region"][data-side="bottom"] {
-  bottom: calc(9.5rem + env(safe-area-inset-bottom));
+/* App shell: keep toasts above the bottom nav and the sticky action bars (mobile only). */
+@media (max-width: 1023px) {
+  body:has([data-app-nav]) [data-slot="toast-region"][data-side="bottom"] {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  body:has([data-app-actions]) [data-slot="toast-region"][data-side="bottom"] {
+    bottom: calc(12.5rem + env(safe-area-inset-bottom));
+  }
+  body:has([data-app-actions="low"]) [data-slot="toast-region"][data-side="bottom"] {
+    bottom: calc(9.5rem + env(safe-area-inset-bottom));
+  }
 }

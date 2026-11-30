@@ -42,7 +42,7 @@ function Toaster({ className, ...props }: Omit<ComponentProps<typeof ToastRegion
           <ToastAction className="pressable focus-ring h-9 shrink-0 cursor-pointer rounded-full bg-ink px-3.5 text-xs font-semibold text-inverse hover:bg-ink-strong" />
           <ToastClose
             aria-label="Cerrar"
-            className="pressable focus-ring -mt-0.5 -mr-1.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-faint hover:bg-fill-soft hover:text-ink"
+            className="pressable focus-ring -my-2 -mr-2.5 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-faint hover:bg-fill-soft hover:text-ink"
           >
             <X aria-hidden className="size-3.5" />
           </ToastClose>

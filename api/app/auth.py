@@ -85,7 +85,7 @@ class SupabaseJWTVerifier:
                 audience=SUPABASE_AUDIENCE,
                 issuer=self._issuer,
                 leeway=self._leeway,
-                options={"verify_iss": self._issuer is not None},
+                options={"verify_iss": self._issuer is not None, "require": ["exp", "sub"]},
             )
         except jwt.ExpiredSignatureError as e:
             raise _unauthorized(

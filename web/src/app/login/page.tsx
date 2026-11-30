@@ -2,6 +2,12 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { LoginForm } from "@/components/login/login-form"
 
+// Mismo criterio que AUTH_MODE en lib/auth/supabase.ts; acá corre en el server.
+const DEV_LOGIN =
+  process.env.NEXT_PUBLIC_AUTH_MODE === "dev" ||
+  !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
 export const metadata: Metadata = { title: "Ingresar" }
 
 export default function LoginPage() {
@@ -15,10 +21,14 @@ export default function LoginPage() {
         <Link href="/" className="hover:text-ink hover:underline">
           Volver al inicio
         </Link>
-        <span aria-hidden>·</span>
-        <Link href="/onboarding" className="hover:text-ink hover:underline">
-          Probar sin cuenta
-        </Link>
+        {DEV_LOGIN && (
+          <>
+            <span aria-hidden>·</span>
+            <Link href="/onboarding" className="hover:text-ink hover:underline">
+              Probar sin cuenta
+            </Link>
+          </>
+        )}
       </p>
     </main>
   )

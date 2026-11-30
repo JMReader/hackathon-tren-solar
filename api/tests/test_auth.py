@@ -304,3 +304,12 @@ def test_perfil_ajeno_invisible(supabase_client, user_a_ready):
     assert resp.status_code == 200
     assert resp.json()["session_id"] == f"usr_{USER_B}"
     assert resp.json()["onboarding_status"] == "not_started"
+
+
+def test_token_sin_exp_se_rechaza(supabase_client):
+    import jwt as pyjwt
+
+    token = pyjwt.encode({"sub": USER_A, "aud": "authenticated", "iss": ISSUER, "role": "authenticated"},
+                         SECRET, algorithm="HS256")
+    resp = supabase_client.get("/api/v1/session/profile", headers=bearer(token))
+    assert resp.status_code == 401
