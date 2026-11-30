@@ -54,6 +54,8 @@ class Achievement(BaseModel):
     transcript: str
     facts: list[Fact]
     open_questions: list[OpenQuestion]
+    suggested_title: str | None = Field(default=None, max_length=80)
+    occurred_on: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")
     error: ErrorDetail | None = None
 
 
@@ -192,6 +194,7 @@ class AuthorProfile(BaseModel):
     onboarding_status: OnboardingStatus
     revision: int = Field(ge=1)
     ready_for_achievement: bool
+    display_name: str | None = None
     profession: str | None = None
     photo_id: str | None = None
     writing_sample: str | None = None
@@ -202,6 +205,7 @@ class AuthorProfile(BaseModel):
 
 class UpdateAuthorProfileRequest(BaseModel):
     revision: int = Field(ge=1)
+    display_name: str | None = Field(default=None, min_length=2)
     profession: str | None = Field(default=None, min_length=2)
     writing_sample: str | None = None
 
@@ -238,3 +242,5 @@ class ExtractedQuestion(BaseModel):
 class ExtractionResult(BaseModel):
     facts: list[ExtractedFact]
     open_questions: list[ExtractedQuestion]
+    suggested_title: str | None = None
+    occurred_on: str | None = None

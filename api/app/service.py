@@ -42,6 +42,21 @@ def quote_grounded(quote: str | None, transcript: str) -> bool:
     return _norm(quote) in _norm(transcript)
 
 
+def _clean_title(raw: str | None) -> str | None:
+    """Título sugerido por la extracción: recortado a 80 chars, nunca rellenado."""
+    if not raw or not raw.strip():
+        return None
+    return fit_to_limit(raw.strip(), 80)
+
+
+def _clean_occurred_on(raw: str | None) -> str | None:
+    """YYYY-MM si la extracción trajo fecha válida (día se descarta); si no, None."""
+    if not raw:
+        return None
+    m = re.match(r"^(\d{4})-(0?[1-9]|1[0-2])(?:-\d{2})?$", raw.strip())
+    return f"{m.group(1)}-{int(m.group(2)):02d}" if m else None
+
+
 def fit_to_limit(body: str, max_chars: int) -> str:
     """Compresión determinista: recorta oraciones desde el final; si una sola
     oración excede, trunca en el último espacio y agrega '…' (R5)."""
@@ -136,12 +151,16 @@ class CoreService:
 
         facts: list[Fact] = []
         questions: list[OpenQuestion] = []
+        suggested_title: str | None = None
+        occurred_on: str | None = None
         if error is None:
             try:
                 result = self.llm.extract(transcript)
             except LLMError as e:
                 error = ErrorDetail(code=e.code, message=str(e), retryable=True)
             else:
+                suggested_title = _clean_title(result.suggested_title)
+                occurred_on = _clean_occurred_on(result.occurred_on)
                 fact_source = "mcp" if input_type == "mcp" else "transcript"
                 n = 0
                 for f in result.facts:
@@ -164,7 +183,8 @@ class CoreService:
         achievement = Achievement(
             id=new_id("ach"), input_type=input_type, status=status, revision=1,
             photo_id=photo_id, transcript=transcript, facts=facts,
-            open_questions=questions, error=error,
+            open_questions=questions, suggested_title=suggested_title,
+            occurred_on=occurred_on, error=error,
         )
         self.store.save_achievement(achievement, session_id, source_metadata,
                                     audio_path, _now())

@@ -54,6 +54,14 @@ def _default_title(achievement) -> str:
     return text if len(text) <= 80 else f"{text[:77]}..."
 
 
+def _item_title(achievement) -> str:
+    """suggested_title de la extracción si existe; si no, el primer hecho recortado."""
+    title = (achievement.suggested_title or "").strip()
+    if len(title) >= 3:
+        return title[:80]
+    return _default_title(achievement)
+
+
 class PortfolioService:
     def __init__(self, store, media: MediaStore):
         self.store = store
@@ -181,11 +189,12 @@ class PortfolioService:
         if not self._has_cv(session_id):
             return "cv_required"
         item = PortfolioItemInput(
-            achievement_id=achievement.id, title=_default_title(achievement))
+            achievement_id=achievement.id, title=_item_title(achievement),
+            occurred_on=achievement.occurred_on)
         existing = self.store.get_portfolio_by_session(session_id)
         if existing is None:
             profile, _ = self.store.get_profile(session_id)
-            name = (profile.profession or "").strip()
+            name = (profile.display_name or "").strip()
             self.create(session_id, CreatePortfolioRequest(
                 display_name=name[:60] if len(name) >= 2 else "Tu portfolio",
                 items=[item],

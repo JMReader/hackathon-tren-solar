@@ -1179,6 +1179,7 @@ components:
       - onboarding_status
       - revision
       - ready_for_achievement
+      - display_name
       - profession
       - photo_id
       - writing_sample
@@ -1197,6 +1198,11 @@ components:
           type: boolean
           description: |
             true cuando hay profession, photo_id y al menos una fuente de estilo (writing_sample o sample_posts en voice_context).
+        display_name:
+          type:
+          - string
+          - 'null'
+          description: Nombre real de la persona; lo muestra el portfolio. Editable por PATCH /session/profile.
         profession:
           type:
           - string
@@ -1262,6 +1268,12 @@ components:
         revision:
           type: integer
           minimum: 1
+        display_name:
+          type:
+          - string
+          - 'null'
+          minLength: 2
+          description: Nombre de la persona (no su profesión); null lo borra.
         profession:
           type:
           - string
@@ -1474,6 +1486,8 @@ components:
       - transcript
       - facts
       - open_questions
+      - suggested_title
+      - occurred_on
       properties:
         id:
           type: string
@@ -1498,6 +1512,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OpenQuestion'
+        suggested_title:
+          type:
+          - string
+          - 'null'
+          maxLength: 80
+          description: |
+            Título corto del logro derivado estrictamente de los hechos (ej. "App de turnos para una clínica"), no la primera oración. El portfolio lo precarga como título del ítem; la persona puede cambiarlo sin tocar el logro.
+        occurred_on:
+          type:
+          - string
+          - 'null'
+          pattern: '^\d{4}-\d{2}$'
+          description: |
+            YYYY-MM sólo si el relato dice mes y año (o una fecha concreta). null si no dice cuándo fue: nunca se adivina.
         error:
           oneOf:
           - $ref: '#/components/schemas/ErrorDetail'
@@ -1925,12 +1953,12 @@ components:
           type: string
           minLength: 3
           maxLength: 80
-          description: El Achievement no tiene título; lo escribe la persona.
+          description: Precargado desde Achievement.suggested_title cuando el ítem se agrega desde el logro; la persona puede cambiarlo sin tocar el logro.
         occurred_on:
           type:
           - string
           - 'null'
-          description: YYYY-MM o YYYY-MM-DD. Opcional; lo usa la plantilla Recorrido.
+          description: YYYY-MM o YYYY-MM-DD. Se precarga desde Achievement.occurred_on (null si el relato no dice fecha). Lo usa la plantilla Recorrido.
         show_photo:
           type: boolean
           default: true
@@ -1946,7 +1974,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: AuthorProfile no tiene nombre; el portfolio lo pide.
+          description: Nombre visible. Cuando el ítem se suma desde un logro aprobado (POST /portfolios/current/items), el backend lo precarga desde AuthorProfile.display_name.
         headline:
           type:
           - string

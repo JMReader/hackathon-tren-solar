@@ -95,9 +95,9 @@ class SessionService:
         display_name = str(account.get("display_name") or normalized)
         session_id = self._demo_session(normalized)
         profile, _ = self._load(session_id)
-        if profile.profession != display_name:
+        if profile.display_name != display_name:
             self.update_profile(session_id, UpdateAuthorProfileRequest(
-                revision=profile.revision, profession=display_name))
+                revision=profile.revision, display_name=display_name))
         return LoginResponse(session_id=session_id,
                              display_name=display_name)
 
@@ -153,6 +153,8 @@ class SessionService:
                        req: UpdateAuthorProfileRequest) -> AuthorProfile:
         profile, sample_posts = self._load(session_id)
         self._check_revision(profile, req.revision)
+        if "display_name" in req.model_fields_set:
+            profile.display_name = req.display_name
         if "profession" in req.model_fields_set:
             profile.profession = req.profession
         if "writing_sample" in req.model_fields_set:
