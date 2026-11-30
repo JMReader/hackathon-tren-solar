@@ -194,6 +194,33 @@ def test_llm_failure_marks_achievement_failed(client, services, ready):
     assert ach["transcript"] == TRANSCRIPT  # carga preservada
 
 
+# --- Issue #36: título y fecha sugeridos por logro ---
+
+
+def test_extract_suggests_title_not_first_sentence():
+    out = FakeLLM().extract(TRANSCRIPT)
+    assert out.suggested_title == "App de turnos médicos en React para una clínica local"
+    assert out.occurred_on is None  # "este finde" no es fecha: no se adivina
+
+
+def test_extract_occurred_on_month_year():
+    out = FakeLLM().extract(
+        "En marzo de 2025 hicimos una app de turnos para una clínica. "
+        "Yo diseñé las pantallas.")
+    assert out.suggested_title == "App de turnos para una clínica"
+    assert out.occurred_on == "2025-03"
+
+
+def test_extract_occurred_on_iso_and_slash_date():
+    assert FakeLLM().extract("En 2024-06 lancé una API.").occurred_on == "2024-06"
+    assert FakeLLM().extract("El 15/08/2024 lancé una API.").occurred_on == "2024-08"
+
+
+def test_extract_year_alone_is_not_a_date():
+    out = FakeLLM().extract("En 2024 hicimos una app. Yo diseñé las pantallas.")
+    assert out.occurred_on is None  # año sin mes no alcanza
+
+
 def test_cli_e2e_runs(tmp_path, monkeypatch):
     """python -m app.entrypoints.cli_e2e corre verde con fakes."""
     monkeypatch.setenv("TS_DATA_DIR", str(tmp_path))

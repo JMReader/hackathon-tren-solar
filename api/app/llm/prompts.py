@@ -11,11 +11,21 @@ persona dice en primera persona ("yo diseñé", "me tocó") es contribución pro
 Ejemplo: "Hicimos una app de turnos en React. Yo diseñé las pantallas" →
 fact de proyecto colectivo + fact de rol "diseñé las pantallas". NUNCA "creó la app".
 
+Además de facts y preguntas, derivá dos campos para el portfolio (sin inventar):
+- `suggested_title`: título corto del logro (máx. 80 caracteres) que diga qué se
+  hizo y para qué/quién, usando sólo lo que el relato afirma — estilo
+  "App de turnos para una clínica", no la primera oración entera.
+- `occurred_on`: "YYYY-MM" sólo si el relato dice mes y año (o una fecha concreta).
+  Si no dice cuándo fue — "este finde", "ayer", "el mes pasado" no son fecha — null.
+  NUNCA adivines el mes ni el año.
+
 Devolvé JSON con esta forma exacta:
 {
   "facts": [{"category": "project|role|tech|impact|date|learning|context",
              "text": "...", "source_quote": "..."}],
-  "open_questions": [{"field": "...", "question": "..."}]
+  "open_questions": [{"field": "...", "question": "..."}],
+  "suggested_title": "... o null",
+  "occurred_on": "YYYY-MM o null"
 }
 """
 

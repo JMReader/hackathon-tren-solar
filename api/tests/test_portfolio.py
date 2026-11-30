@@ -237,6 +237,71 @@ def test_add_creates_then_extends_portfolio(client, ready, openapi):
     assert body["revision"] == 2
 
 
+def test_add_prefills_suggested_title_and_occurred_on(client, ready):
+    """Issue #36: el ítem nace con el título/fecha del logro, editable sin tocarlo."""
+    _upload_cv(client, ready)
+    text = ("En marzo de 2025 hicimos una app de turnos para una clínica. "
+            "Yo diseñé las pantallas en Figma.")
+    ach = approve(client, ready, create_text(client, ready, text=text))
+    assert ach["suggested_title"] == "App de turnos para una clínica"
+    assert ach["occurred_on"] == "2025-03"
+
+    body = _add(client, ready, ach).json()
+    item = body["items"][0]
+    assert item["title"] == ach["suggested_title"]
+    assert item["occurred_on"] == "2025-03"
+
+    edited = client.patch(
+        f"/api/v1/portfolios/{body['id']}", headers=ready,
+        json={"revision": body["revision"], "items": [
+            {"achievement_id": ach["id"], "title": "Turnos para clínica (editado)",
+             "occurred_on": item["occurred_on"], "show_photo": True}],
+        })
+    assert edited.status_code == 200
+    assert edited.json()["items"][0]["title"] == "Turnos para clínica (editado)"
+    fresh = client.get(f"/api/v1/achievements/{ach['id']}", headers=ready).json()
+    assert fresh["suggested_title"] == ach["suggested_title"]
+
+
+def test_add_occurred_on_null_when_story_has_no_date(client, ready):
+    """Issue #36: sin fecha en el relato, occurred_on queda null (no se adivina)."""
+    _upload_cv(client, ready)
+    ach = approve(client, ready, create_text(client, ready))  # "Este finde..."
+    assert ach["occurred_on"] is None
+    body = _add(client, ready, ach).json()
+    assert body["items"][0]["occurred_on"] is None
+
+
+def test_auto_portfolio_uses_display_name_not_profession(client, ready):
+    """Issue #36: el portfolio muestra el nombre, no la profesión."""
+    _upload_cv(client, ready)
+    rev = client.get("/api/v1/session/profile", headers=ready).json()["revision"]
+    resp = client.patch("/api/v1/session/profile", headers=ready,
+                        json={"revision": rev, "display_name": "Ana Dev"})
+    assert resp.status_code == 200
+    ach = approve(client, ready, create_text(client, ready))
+    body = _add(client, ready, ach).json()
+    assert body["display_name"] == "Ana Dev"
+
+
+def test_public_page_shows_name_title_and_date(client, ready):
+    _upload_cv(client, ready)
+    rev = client.get("/api/v1/session/profile", headers=ready).json()["revision"]
+    client.patch("/api/v1/session/profile", headers=ready,
+                 json={"revision": rev, "display_name": "Ana Dev"})
+    text = ("En marzo de 2025 hicimos una app de turnos para una clínica. "
+            "Yo diseñé las pantallas en Figma.")
+    ach = approve(client, ready, create_text(client, ready, text=text))
+    pf = _add(client, ready, ach).json()
+    pub = client.post(
+        f"/api/v1/portfolios/{pf['id']}/publish", headers=ready,
+        json={"revision": pf["revision"], "confirm_public": True}).json()
+    body = client.get(f"/api/v1/p/{pub['slug']}").json()
+    assert body["display_name"] == "Ana Dev"
+    assert body["items"][0]["title"] == "App de turnos para una clínica"
+    assert body["items"][0]["occurred_on"] == "2025-03"
+
+
 def test_add_twice_does_not_duplicate(client, ready):
     _upload_cv(client, ready)
     ach = approve(client, ready, create_text(client, ready))

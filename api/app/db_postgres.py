@@ -59,12 +59,14 @@ class PostgresStore:
         with self._lock, self._conn() as conn:
             conn.execute(
                 """INSERT INTO author_profiles
-                   (session_id,revision,onboarding_status,profession,photo_id,
-                    writing_sample,cv_id,sample_posts,voice_context,style_sync,updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   (session_id,revision,onboarding_status,display_name,profession,
+                    photo_id,writing_sample,cv_id,sample_posts,voice_context,
+                    style_sync,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                    ON CONFLICT (session_id) DO UPDATE SET
                     revision=EXCLUDED.revision,
                     onboarding_status=EXCLUDED.onboarding_status,
+                    display_name=EXCLUDED.display_name,
                     profession=EXCLUDED.profession,
                     photo_id=EXCLUDED.photo_id,
                     writing_sample=EXCLUDED.writing_sample,
@@ -75,7 +77,8 @@ class PostgresStore:
                     updated_at=EXCLUDED.updated_at""",
                 (
                     profile.session_id, profile.revision, profile.onboarding_status,
-                    profile.profession, profile.photo_id, profile.writing_sample,
+                    profile.display_name, profile.profession, profile.photo_id,
+                    profile.writing_sample,
                     profile.cv_document.cv_id if profile.cv_document else None,
                     json.dumps(sample_posts, ensure_ascii=False),
                     json.dumps(profile.voice_context.model_dump(), ensure_ascii=False)
@@ -108,6 +111,7 @@ class PostgresStore:
                 row["writing_sample"],
                 json.loads(row["sample_posts"]),
             ),
+            display_name=row.get("display_name"),
             profession=row["profession"],
             photo_id=row["photo_id"],
             writing_sample=row["writing_sample"],
@@ -176,8 +180,9 @@ class PostgresStore:
             conn.execute(
                 """INSERT INTO achievements
                    (id,session_id,input_type,status,revision,photo_id,transcript,facts,
-                    open_questions,error,source_metadata,audio_path,created_at,updated_at)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    open_questions,suggested_title,occurred_on,error,source_metadata,
+                    audio_path,created_at,updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                    ON CONFLICT (id) DO UPDATE SET
                     status=EXCLUDED.status,
                     revision=EXCLUDED.revision,
@@ -185,6 +190,8 @@ class PostgresStore:
                     transcript=EXCLUDED.transcript,
                     facts=EXCLUDED.facts,
                     open_questions=EXCLUDED.open_questions,
+                    suggested_title=EXCLUDED.suggested_title,
+                    occurred_on=EXCLUDED.occurred_on,
                     error=EXCLUDED.error,
                     source_metadata=EXCLUDED.source_metadata,
                     audio_path=EXCLUDED.audio_path,
@@ -194,6 +201,7 @@ class PostgresStore:
                     a.transcript,
                     json.dumps([f.model_dump() for f in a.facts], ensure_ascii=False),
                     json.dumps([q.model_dump() for q in a.open_questions], ensure_ascii=False),
+                    a.suggested_title, a.occurred_on,
                     json.dumps(a.error.model_dump(), ensure_ascii=False) if a.error else None,
                     json.dumps(source_metadata, ensure_ascii=False) if source_metadata else None,
                     audio_path, now, now,
@@ -242,6 +250,8 @@ class PostgresStore:
             transcript=row["transcript"],
             facts=json.loads(row["facts"]),
             open_questions=json.loads(row["open_questions"]),
+            suggested_title=row.get("suggested_title"),
+            occurred_on=row.get("occurred_on"),
             error=json.loads(row["error"]) if row["error"] else None,
         )
 

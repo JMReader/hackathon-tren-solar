@@ -33,5 +33,7 @@
       "question": "Indicaste que aún no hay métricas de uso. ¿Querés destacar algún problema concreto que resolvía el flujo de 3 pasos?"
     }
   ],
+  "suggested_title": "App de turnos médicos en React para una clínica local",
+  "occurred_on": null,
   "error": null
 }
