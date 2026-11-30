@@ -254,8 +254,9 @@ class PortfolioService:
         row["revision"] = row["revision"] + 1
         if req.display_name is not None:
             row["display_name"] = req.display_name
-        if req.headline is not None:
-            row["headline"] = req.headline
+        if "headline" in req.model_fields_set:
+            headline = (req.headline or "").strip()
+            row["headline"] = headline or None
         row["items"] = json.dumps(items_raw, ensure_ascii=False)
         row["template_id"] = template_id
         row["palette_id"] = palette_id

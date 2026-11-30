@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowRight, LayoutTemplate } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { buttonStyles } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
@@ -94,6 +94,9 @@ export function PortfolioEditorShell({ embedded = false }: { embedded?: boolean 
   const sessionId = session.data
   const profileQuery = useProfile(sessionId)
   const [showExample, setShowExample] = useState(false)
+  // Saves run one after another and each uses the revision the previous one returned.
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const savedRevision = useRef<number | null>(null)
   const cvId = profileQuery.data?.cv_document?.cv_id ?? null
 
   const achievementsQuery = useQuery({
@@ -162,18 +165,29 @@ export function PortfolioEditorShell({ embedded = false }: { embedded?: boolean 
     (photoId) => (photoId ? (photoUrls.get(photoId) ?? null) : null),
   )
 
-  async function persist(patch: Omit<Parameters<typeof updatePortfolio>[1], "revision">) {
-    const latest = portfolioQuery.data!
-    try {
-      const next = await updatePortfolio(latest.id, { ...patch, revision: latest.revision })
-      setStoredPortfolioId(next.id)
-      await portfolioQuery.refetch()
-      return next
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.status === 409) await portfolioQuery.refetch()
-      throw error
+  function persist(patch: Omit<Parameters<typeof updatePortfolio>[1], "revision">) {
+    const run = async () => {
+      const latest = portfolioQuery.data!
+      const revision = Math.max(savedRevision.current ?? 0, latest.revision)
+      try {
+        const next = await updatePortfolio(latest.id, { ...patch, revision })
+        savedRevision.current = next.revision
+        setStoredPortfolioId(next.id)
+        void portfolioQuery.refetch()
+        return next
+      } catch (error) {
+        if (error instanceof ApiRequestError && error.status === 409) {
+          savedRevision.current = null
+          await portfolioQuery.refetch()
+        }
+        throw error
+      }
     }
+    const result = saveQueue.current.then(run, run)
+    saveQueue.current = result.catch(() => undefined)
+    return result
   }
+
 
   const approvedById = new Map(approved.map((a) => [a.id, a]))
   const draftItems: EditableItem[] = record.items.map((item, i) => {

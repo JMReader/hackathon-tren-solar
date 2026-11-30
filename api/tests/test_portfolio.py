@@ -354,3 +354,17 @@ def test_cannot_add_another_sessions_achievement(client, ready):
     other = {"X-Session-Id": client.post("/api/v1/session").json()["session_id"]}
     assert _add(client, other, ach).status_code == 404
     assert _current(client, other).status_code == 404
+
+
+def test_headline_can_be_cleared(client, ready):
+    ach = approve(client, ready, create_text(client, ready))
+    pf = _create_portfolio(client, ready, ach)
+    set_ = client.patch(f"/api/v1/portfolios/{pf['id']}", headers=ready,
+                        json={"revision": pf["revision"], "headline": "Diseñadora"}).json()
+    assert set_["headline"] == "Diseñadora"
+    cleared = client.patch(f"/api/v1/portfolios/{pf['id']}", headers=ready,
+                           json={"revision": set_["revision"], "headline": None}).json()
+    assert cleared["headline"] is None
+    untouched = client.patch(f"/api/v1/portfolios/{pf['id']}", headers=ready,
+                             json={"revision": cleared["revision"], "template_id": "galeria"}).json()
+    assert untouched["headline"] is None
