@@ -34,6 +34,10 @@ paths:
       tags:
       - session
       summary: Crear sesión anónima del autor (sin registro con contraseña)
+      description: >
+        Sólo AUTH_MODE=dev. En producción responde 403 — la identidad
+        llega por `Authorization: Bearer <jwt>` de Supabase Auth y el perfil se
+        provisiona solo en el primer request autenticado.
       operationId: createSession
       responses:
         '201':
@@ -1035,8 +1039,12 @@ components:
     SessionId:
       name: X-Session-Id
       in: header
-      required: true
-      description: Identificador de sesión anónima devuelto por POST /session.
+      required: false
+      description: >
+        Identidad del autor. En producción (AUTH_MODE=supabase) viaja
+        `Authorization: Bearer <access_token>` de Supabase Auth y el `sub`
+        (user.id) es el owner persistente; este header sólo aplica en
+        AUTH_MODE=dev con la sesión anónima devuelta por POST /session.
       schema:
         type: string
         examples:
@@ -1133,7 +1141,7 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
     Unauthorized:
-      description: Falta o es inválido el header X-Session-Id
+      description: Falta o es inválida la credencial (Bearer Supabase o X-Session-Id dev)
       content:
         application/json:
           schema:

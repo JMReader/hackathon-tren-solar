@@ -42,6 +42,8 @@ class Settings:
     postgres_dsn: str | None = None
     supabase_url: str | None = None
     supabase_service_role_key: str | None = None
+    supabase_jwt_secret: str | None = None
+    auth_mode: str | None = None  # "dev" | "supabase"; None → infer
     openai_model: str = "gpt-4o-mini"
     gemini_model: str = "gemini-3-flash-preview"
     groq_model: str = "llama-3.3-70b-versatile"
@@ -88,6 +90,8 @@ class Settings:
             postgres_dsn=env.get("POSTGRES_URL"),
             supabase_url=env.get("SUPABASE_URL"),
             supabase_service_role_key=env.get("SUPABASE_SERVICE_ROLE_KEY"),
+            supabase_jwt_secret=env.get("SUPABASE_JWT_SECRET"),
+            auth_mode=env.get("AUTH_MODE"),
             openai_model=env.get("OPENAI_MODEL", "gpt-4o-mini"),
             gemini_model=env.get("GEMINI_MODEL", "gemini-3-flash-preview"),
             groq_model=env.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
@@ -103,3 +107,14 @@ class Settings:
             employer_demo=env.get("TS_EMPLOYER_DEMO", "") == "1",
             demo_accounts=_demo_accounts(env.get("DEMO_ACCOUNTS")),
         )
+
+    @property
+    def resolved_auth_mode(self) -> str:
+        """'supabase' cuando Supabase Auth está configurado (JWT secret o URL para
+        JWKS); 'dev' sólo si se pidió explícito o no hay Supabase Auth posible.
+        AUTH_MODE=dev fuerza modo dev/tests (X-Session-Id anónimo)."""
+        if self.auth_mode in ("dev", "supabase"):
+            return self.auth_mode
+        if self.supabase_jwt_secret or self.supabase_url:
+            return "supabase"
+        return "dev"

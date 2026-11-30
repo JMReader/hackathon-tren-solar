@@ -5,6 +5,7 @@ import mimetypes
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .auth import SupabaseJWTVerifier
 from .db import Store
 from .errors import ApiError, ProfileResponse, bad_request, not_found
 from .ids import new_id
@@ -37,26 +38,106 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
+def _display_name(claims: dict) -> str | None:
+    """Nombre visible del usuario de Google (user_metadata) para pre-cargar el perfil."""
+    meta = claims.get("user_metadata")
+    if not isinstance(meta, dict):
+        return None
+    for key in ("full_name", "name"):
+        value = meta.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 def _skipped_sync() -> StyleSync:
     empty = StyleSyncResult(status="skipped", posts_imported=0)
     return StyleSync(last_attempt_at=None, linkedin=empty, x=empty)
 
 
+# Sesiones ligadas a un usuario de Supabase Auth: el JWT se re-verifica en cada
+# request, así que la fila de sesión no necesita vencer (Issue #48).
+USER_SESSION_DAYS = 365 * 100
+
+
 class SessionService:
-    """Sesiones anónimas + onboarding de autor (decisión 2026-11-22)."""
+    """Identidad del autor: Supabase Auth (Bearer JWT) o sesión anónima dev.
+
+    - Modo "supabase": `Authorization: Bearer <access_token>` → `sub` (user.id)
+      como `session_id` persistente (`usr_<sub>`), perfil auto-provisionado.
+    - Modo "dev" (AUTH_MODE=dev, tests): `X-Session-Id` anónimo de 24 h.
+    """
 
     def __init__(self, store: Store, media: MediaStore,
                  style_reader: StyleReaderPort, ttl_hours: int = DEFAULT_TTL_HOURS,
-                 demo_accounts: list[dict] | None = None):
+                 demo_accounts: list[dict] | None = None,
+                 verifier: SupabaseJWTVerifier | None = None,
+                 auth_mode: str = "dev"):
         self.store = store
         self.media = media
         self.style_reader = style_reader
         self.ttl_hours = ttl_hours
         self.demo_accounts = demo_accounts or []
+        self.verifier = verifier if verifier and verifier.configured else None
+        self.auth_mode = auth_mode
 
     # --- sesión ---
 
+    def require_identity(self, x_session_id: str | None,
+                         authorization: str | None) -> str:
+        """Resuelve el dueño del request: Bearer JWT (Supabase) o X-Session-Id dev.
+
+        Un Bearer inválido nunca cae al modo dev: si el token está, manda él.
+        """
+        token = _bearer_token(authorization)
+        if token is not None:
+            if self.verifier is None:
+                if self.auth_mode == "dev":
+                    return self.require_session(x_session_id)
+                raise ApiError(
+                    401, "auth_unavailable",
+                    "El servidor no tiene Supabase Auth configurado "
+                    "(SUPABASE_JWT_SECRET o SUPABASE_URL).")
+            claims = self.verifier.verify(token)
+            return self.ensure_user(claims)
+        if self.auth_mode == "dev":
+            return self.require_session(x_session_id)
+        raise ApiError(
+            401, "auth_required",
+            "Se necesita Authorization: Bearer <token> de Supabase Auth.")
+
+    def ensure_user(self, claims: dict) -> str:
+        """Find-or-create del owner `usr_<sub>` + perfil, idempotente, sin TTL."""
+        session_id = f"usr_{claims['sub']}"
+        if self.store.get_session(session_id) is not None:
+            return session_id
+        created = _now()
+        expires = created + timedelta(days=USER_SESSION_DAYS)
+        self.store.save_session(session_id, created.isoformat(), expires.isoformat())
+        display_name = _display_name(claims)
+        profile = AuthorProfile(
+            session_id=session_id, onboarding_status="not_started", revision=1,
+            ready_for_achievement=False, style_sync=_skipped_sync(),
+            profession=display_name,
+        )
+        self.store.save_profile(profile, {"linkedin": [], "x": []}, created.isoformat())
+        return session_id
+
     def create_session(self) -> SessionCreated:
+        if self.auth_mode != "dev":
+            raise ApiError(
+                403, "dev_mode_required",
+                "Las sesiones anónimas sólo existen con AUTH_MODE=dev. "
+                "Iniciá sesión con Google o correo.")
         session_id = new_id("ses")
         created = _now()
         expires = created + timedelta(hours=self.ttl_hours)
@@ -83,7 +164,12 @@ class SessionService:
     def demo_login(self, email: str, password: str) -> LoginResponse:
         """Login de pitch (docs/spec-login-demo.md): cuenta fija → sesión
         estable por cuenta (find-or-create), así cada integrante vuelve
-        siempre a su espacio. Mismo 401 para cualquier fallo."""
+        siempre a su espacio. Mismo 401 para cualquier fallo.
+        Sólo habilitado en AUTH_MODE=dev; con Supabase Auth no existe."""
+        if self.auth_mode != "dev":
+            raise ApiError(
+                403, "dev_mode_required",
+                "El login demo sólo existe con AUTH_MODE=dev.")
         normalized = email.strip().lower()
         account = next(
             (a for a in self.demo_accounts

@@ -1,11 +1,15 @@
 "use client"
 
-import { House, LayoutTemplate, Mic, UserRound, type LucideIcon } from "lucide-react"
+import { House, LayoutTemplate, LogOut, Mic, UserRound, type LucideIcon } from "lucide-react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { Suspense, type ReactNode } from "react"
+import { usePathname, useRouter } from "next/navigation"
+import { Suspense, useState, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { SocialSync } from "@/components/social-sync"
+import { Spinner } from "@/components/ui/spinner"
+import { clearSessionId } from "@/lib/api/client"
 import { useProfile, useSessionId } from "@/lib/api/hooks"
+import { getSession, isSupabaseAuth, signOut } from "@/lib/auth/supabase"
 import { getPhotoPreview } from "@/lib/photo-preview"
 import { useIsClient } from "@/lib/use-is-client"
 import { cn } from "@/lib/utils"
@@ -22,6 +26,12 @@ const NAV: NavItem[] = [
 function UserChip() {
   const { data: sessionId } = useSessionId()
   const { data: profile } = useProfile(sessionId)
+  const { data: session } = useQuery({
+    queryKey: ["supabase-user"],
+    staleTime: Infinity,
+    enabled: isSupabaseAuth(),
+    queryFn: getSession,
+  })
   const isClient = useIsClient()
   const photo = isClient ? getPhotoPreview(profile?.photo_id) : null
   return (
@@ -36,9 +46,39 @@ function UserChip() {
       </span>
       <span className="min-w-0">
         <span className="block truncate text-sm text-inverse">{profile?.profession ?? "Tu perfil"}</span>
-        <span className="block text-xs text-on-dark-muted">Sesión anónima · 24 h</span>
+        <span className="block truncate text-xs text-on-dark-muted">
+          {isSupabaseAuth() ? (session?.user.email ?? "Tu cuenta") : "Modo demo · local"}
+        </span>
       </span>
     </div>
+  )
+}
+
+function SignOutButton() {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      type="button"
+      aria-label="Cerrar sesión"
+      title="Cerrar sesión"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        await signOut().catch(() => undefined)
+        clearSessionId()
+        queryClient.clear()
+        router.push("/login")
+      }}
+      className="focus-ring pressable flex size-9 shrink-0 items-center justify-center rounded-full text-on-dark-muted hover:bg-white/6 hover:text-inverse disabled:opacity-50"
+    >
+      {busy ? (
+        <Spinner className="size-4" />
+      ) : (
+        <LogOut aria-hidden className="size-[18px]" />
+      )}
+    </button>
   )
 }
 
@@ -121,7 +161,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Suspense>
         </div>
         <div className="flex flex-col gap-5 px-2">
-          <UserChip />
+          <div className="flex items-center justify-between gap-2">
+            <UserChip />
+            <SignOutButton />
+          </div>
           <p className="text-[13px] text-on-dark-muted">Nada se publica sin tu OK.</p>
         </div>
       </aside>
@@ -131,6 +174,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link href="/" className="font-display text-2xl tracking-display text-inverse">
             Tren Solar
           </Link>
+          <SignOutButton />
         </header>
         <main className="flex flex-1 flex-col">{children}</main>
       </div>
