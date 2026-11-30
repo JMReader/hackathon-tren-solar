@@ -634,7 +634,6 @@ function PortfolioCard({
 export function PublishAchievement() {
   const { id } = useParams<{ id: string }>()
   const { sessionId, profile, isLoading } = useAppSession()
-  const isClient = useIsClient()
   const achievement = useAchievement(id, sessionId)
   const drafts = useDraftIds(id, sessionId)
   const generate = useApproveAndDraft(id, sessionId)
