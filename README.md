@@ -51,16 +51,16 @@ flowchart LR
 | Ruta | Qué es |
 | --- | --- |
 | `/` | Landing |
-| `/login` | Ingreso con cuentas de demo |
+| `/login` | Ingreso con Google o link al correo; en modo dev, cuentas de demo |
 | `/onboarding` | Perfil y voz (también sin cuenta) |
 | `/app` | Inicio del espacio del usuario |
 | `/app/crear` | Contar un logro por audio o texto |
 | `/app/crear/[id]/revisar` | Revisar los hechos y aprobar |
 | `/app/crear/[id]/publicar` | Borradores para LinkedIn y X |
 | `/app/portfolio` | Editor del portfolio |
-| `/app/ofertas` | Ofertas que coinciden con tus hechos |
+| `/app/ofertas` | Ofertas que coinciden con tus hechos (oculto salvo `NEXT_PUBLIC_ENABLE_OFFERS=true`) |
 | `/p/[slug]` | Portfolio público |
-| `/empresas` | Búsqueda de talento para empresas |
+| `/empresas` | Búsqueda de talento para empresas (oculto salvo `NEXT_PUBLIC_ENABLE_EMPLOYERS=true`) |
 | `/ui` | Catálogo de componentes |
 
 ## Cómo está hecho

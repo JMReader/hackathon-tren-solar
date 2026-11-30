@@ -1,4 +1,6 @@
 // Landing copy. Brand name is a working name: the team has not decided it yet.
+import { ENABLE_EMPLOYERS, ENABLE_OFFERS } from "@/lib/features"
+
 export const BRAND = {
   name: "chambeAR",
   tagline: "Tu talento puede llegar más lejos sin que tengas que irte.",
@@ -53,15 +55,17 @@ export const STEPS = [
   },
   {
     n: "03",
-    label: "Copiá",
+    label: "Publicá",
     title: "Posts con tu voz, listos para LinkedIn y X.",
-    body: "Un borrador por red, con el largo justo para cada una. Lo editás, lo copiás y lo publicás vos: nada sale sin tu OK.",
+    body: "Un borrador por red, con el largo justo para cada una. Lo editás y lo publicás en un clic o lo copiás: nada sale sin tu OK.",
   },
   {
     n: "04",
     label: "Conectá",
-    title: "Tu portfolio crece. Las oportunidades llegan.",
-    body: "Cada logro aprobado actualiza tu portfolio y nos ayuda a sugerirte ofertas alineadas a lo que sabés hacer.",
+    title: ENABLE_OFFERS ? "Tu portfolio crece. Las oportunidades llegan." : "Tu portfolio crece con cada logro.",
+    body: ENABLE_OFFERS
+      ? "Cada logro aprobado actualiza tu portfolio y nos ayuda a sugerirte ofertas alineadas a lo que sabés hacer."
+      : "Cada logro aprobado actualiza tu portfolio y suma evidencia pública de lo que sabés hacer.",
   },
 ] as const;
 
@@ -128,24 +132,30 @@ export const AUDIENCES = {
       variant: "dusk",
       featured: true,
     },
-    {
-      tag: "Empresas",
-      title: "Talento joven, sin pedirle que se mude.",
-      body: "Equipos que contratan remoto y buscan perfiles con evidencia, no solo un CV.",
-      items: ["Perfiles con evidencia", "Trabajo remoto", "Búsqueda por habilidad"],
-      variant: "night",
-    },
+    ...(ENABLE_EMPLOYERS
+      ? [
+          {
+            tag: "Empresas",
+            title: "Talento joven, sin pedirle que se mude.",
+            body: "Equipos que contratan remoto y buscan perfiles con evidencia, no solo un CV.",
+            items: ["Perfiles con evidencia", "Trabajo remoto", "Búsqueda por habilidad"],
+            variant: "night",
+          } as const,
+        ]
+      : []),
   ],
 } as const;
 
 export const FAQ = [
   {
     q: `¿Qué es ${BRAND.name}?`,
-    a: "Una plataforma que convierte un audio sobre lo que aprendiste o construiste en un portfolio, posts para LinkedIn y X y sugerencias de oportunidades.",
+    a: ENABLE_OFFERS
+      ? "Una plataforma que convierte un audio sobre lo que aprendiste o construiste en un portfolio, posts para LinkedIn y X y sugerencias de oportunidades."
+      : "Una plataforma que convierte un audio sobre lo que aprendiste o construiste en un portfolio y posts para LinkedIn y X.",
   },
   {
     q: "¿Necesito crear una cuenta?",
-    a: "No. Empezás con una sesión anónima que dura 24 horas, sin contraseña.",
+    a: "Entrás con Google o con un link a tu correo, sin contraseña. Así tus logros y tu portfolio quedan guardados.",
   },
   {
     q: "¿Publica algo sin mi permiso?",

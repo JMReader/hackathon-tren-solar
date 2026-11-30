@@ -49,6 +49,12 @@ export function Portrait({ portfolio, className }: { portfolio: PublicPortfolio;
   return <img src={portfolio.photo_url} alt={`Foto de ${portfolio.display_name}`} className={cn("object-cover", className)} />
 }
 
+export function ItemPhoto({ url, title, className }: { url: string | null; title: string; className?: string }) {
+  if (!url) return null
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt={`Foto de ${title}`} className={cn("object-cover", className)} />
+}
+
 export function Monogram({ portfolio, className }: { portfolio: PublicPortfolio; className?: string }) {
   return (
     <span aria-hidden className={cn("select-none", className)}>
@@ -89,7 +95,7 @@ export function CvLink({ portfolio, className, ...props }: { portfolio: PublicPo
       {...props}
     >
       <FileDown aria-hidden className="size-4" />
-      Descargar CV
+      Descargar CV (ATS)
     </a>
   )
 }

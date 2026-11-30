@@ -42,6 +42,9 @@ class Settings:
     postgres_dsn: str | None = None
     supabase_url: str | None = None
     supabase_service_role_key: str | None = None
+    supabase_jwt_secret: str | None = None
+    auth_mode: str | None = None  # "dev" | "supabase"; None → infer
+    deploy_env: str | None = None  # VERCEL_ENV
     openai_model: str = "gpt-4o-mini"
     gemini_model: str = "gemini-3-flash-preview"
     groq_model: str = "llama-3.3-70b-versatile"
@@ -88,6 +91,9 @@ class Settings:
             postgres_dsn=env.get("POSTGRES_URL"),
             supabase_url=env.get("SUPABASE_URL"),
             supabase_service_role_key=env.get("SUPABASE_SERVICE_ROLE_KEY"),
+            supabase_jwt_secret=env.get("SUPABASE_JWT_SECRET"),
+            auth_mode=env.get("AUTH_MODE"),
+            deploy_env=env.get("VERCEL_ENV"),
             openai_model=env.get("OPENAI_MODEL", "gpt-4o-mini"),
             gemini_model=env.get("GEMINI_MODEL", "gemini-3-flash-preview"),
             groq_model=env.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
@@ -103,3 +109,18 @@ class Settings:
             employer_demo=env.get("TS_EMPLOYER_DEMO", "") == "1",
             demo_accounts=_demo_accounts(env.get("DEMO_ACCOUNTS")),
         )
+
+    @property
+    def resolved_auth_mode(self) -> str:
+        """'dev' o 'supabase'. AUTH_MODE explícito gana.
+
+        Sin AUTH_MODE: 'supabase' sólo si hay SUPABASE_JWT_SECRET (es una clave
+        de auth). SUPABASE_URL no cuenta: producción ya la usa para el storage.
+        En producción (VERCEL_ENV=production) sin AUTH_MODE se cierra a
+        'supabase', para no abrir sesiones anónimas ni cuentas demo por omisión.
+        """
+        if self.auth_mode in ("dev", "supabase"):
+            return self.auth_mode
+        if self.supabase_jwt_secret or self.deploy_env == "production":
+            return "supabase"
+        return "dev"

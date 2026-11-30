@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useState } from "react";
 import { apiFetch } from "@/lib/api/client";
+import { ENABLE_EMPLOYERS } from "@/lib/features";
 type Candidate = {
   candidate_id: string;
   display_name?: string | null;
@@ -34,7 +35,7 @@ const proposalDefault =
 function normalizeSkill(value: string) {
   return /^(diseño ux|ux design)$/i.test(value.trim()) ? "UX" : value.trim();
 }
-export default function EmpresasPage() {
+function EmpresasPortal() {
   const [plan, setPlan] = useState<"free" | "paid">("free"),
     [skill, setSkill] = useState("Diseño UX"),
     [location, setLocation] = useState("Jujuy, Argentina"),
@@ -327,4 +328,25 @@ export default function EmpresasPage() {
       </section>
     </main>
   );
+}
+
+function EmpresasComingSoon() {
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-cream px-6 text-center">
+      <p className="font-display text-2xl tracking-display text-ink">chambeAR</p>
+      <h1 className="font-display text-[36px] leading-tight tracking-display text-ink">
+        Portal para empresas próximamente
+      </h1>
+      <p className="max-w-[44ch] text-[15px] leading-relaxed text-ink-muted">
+        Estamos trabajando en el portal donde las empresas van a encontrar talento joven con evidencia.
+      </p>
+      <Link href="/" className={buttonStyles()}>
+        Volver al inicio
+      </Link>
+    </main>
+  );
+}
+
+export default function EmpresasPage() {
+  return ENABLE_EMPLOYERS ? <EmpresasPortal /> : <EmpresasComingSoon />;
 }

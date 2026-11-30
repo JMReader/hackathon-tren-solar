@@ -24,7 +24,7 @@ export function Button({
     <Link
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-full font-medium tracking-[-0.02em] whitespace-nowrap transition-[background-color,transform] duration-300 ease-lp active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lp-accent",
-        size === "md" ? "h-10 px-4 text-[15px]" : "h-8 px-3 text-sm",
+        size === "md" ? "h-11 px-4 text-[15px]" : "h-10 px-3.5 text-sm",
         buttonVariants[variant],
         className,
       )}

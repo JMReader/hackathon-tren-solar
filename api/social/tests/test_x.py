@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx2
 import pytest
-from conftest import NOW, OWNER
+from social.tests.conftest import NOW, OWNER
 from social.crypto import TokenCipher
 from social.memory import InMemoryConnectionStore
 from social.models import Connection, OutcomeKind, Platform, PublishableDraft, PublishableMedia

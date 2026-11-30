@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import httpx2
 import pytest
-from conftest import NOW
+from social.tests.conftest import NOW
 
 from social.models import Connection, Platform
 from social.ports import ProviderReadError

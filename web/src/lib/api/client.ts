@@ -1,3 +1,5 @@
+import { getAccessToken } from "@/lib/auth/supabase"
+
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api/v1"
 const SESSION_KEY = "tren-solar.session-id"
 
@@ -46,12 +48,21 @@ export function clearSessionId() {
 
 /** Raw file from the API (e.g. a private photo), with the session header. */
 export async function apiBlob(path: string): Promise<Blob> {
-  const headers = new Headers()
-  const sessionId = getSessionId()
-  if (sessionId) headers.set("X-Session-Id", sessionId)
+  const headers = await withCredentials(new Headers())
   const res = await fetch(`${BASE_URL}${path}`, { headers })
   if (!res.ok) throw new ApiRequestError(res.status, null)
   return res.blob()
+}
+
+/** Credenciales de la API: Bearer de Supabase si hay sesión; si no, X-Session-Id. */
+async function withCredentials(headers: Headers): Promise<Headers> {
+  const token = await getAccessToken()
+  if (token) headers.set("Authorization", `Bearer ${token}`)
+  else {
+    const sessionId = getSessionId()
+    if (sessionId) headers.set("X-Session-Id", sessionId)
+  }
+  return headers
 }
 
 type ApiInit = Omit<RequestInit, "body"> & {
@@ -62,9 +73,7 @@ type ApiInit = Omit<RequestInit, "body"> & {
 
 export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, formData, headers, body: initBody, ...rest } = init
-  const merged = new Headers(headers)
-  const sessionId = getSessionId()
-  if (sessionId) merged.set("X-Session-Id", sessionId)
+  const merged = await withCredentials(new Headers(headers))
 
   let body = initBody
   if (json !== undefined) {
@@ -79,8 +88,19 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
     const payload: unknown = await res.json().catch(() => null)
     throw new ApiRequestError(res.status, payload)
   }
-  if (res.status === 204 || res.status === 202) return undefined as T
+  if (res.status === 204) return undefined as T
   const text = await res.text()
   if (!text) return undefined as T
   return JSON.parse(text) as T
+}
+
+/** GET de binario con la sesión adjunta: un <a href> no puede mandar X-Session-Id. */
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  const headers = await withCredentials(new Headers())
+  const res = await fetch(`${BASE_URL}${path}`, { headers })
+  if (!res.ok) {
+    const payload: unknown = await res.json().catch(() => null)
+    throw new ApiRequestError(res.status, payload)
+  }
+  return res.blob()
 }

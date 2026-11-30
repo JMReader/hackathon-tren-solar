@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from conftest import NOW, OWNER
+from social.tests.conftest import NOW, OWNER
 from social.crypto import TokenCipher
 from social.models import Connection, Platform, Publication, PublicationRecord, PublicationStatus
 from social.sqlite import SqliteConnectionStore, SqliteDatabase, SqlitePublicationStore

@@ -1,6 +1,30 @@
 # Integraciones — guía operativa
 
-Estado al 2026-11-22. Todas las claves van **sólo** en `api/.env` (local) y Vercel env vars (prod). Nunca en git.
+Estado al 2026-11-30. Todas las claves van **sólo** en `api/.env` (local) y Vercel env vars (prod). Nunca en git.
+
+## Auth (Supabase Auth — Issue #48)
+
+Login real: Google 1-clic (`signInWithOAuth`) o magic link por correo; el front manda
+`Authorization: Bearer <access_token>` en cada request y el backend verifica el JWT.
+El `sub` del token (`auth.users.id`, UUID) es el `owner_id` persistente: la API crea
+la sesión `usr_<sub>` + perfil la primera vez, idempotente y sin expiración de 24 h.
+
+| Variable | Dónde | Para qué |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | web | URL del proyecto (`https://<ref>.supabase.co`) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | web | publishable/anon key (la usa el browser) |
+| `NEXT_PUBLIC_AUTH_MODE` | web | `dev` = sesiones anónimas locales aunque haya Supabase; sin valor y con las vars de arriba → Supabase |
+| `SUPABASE_JWT_SECRET` | api | verifica HS256 (Settings → API → JWT Secret, proyectos legacy) |
+| `SUPABASE_URL` | api | si no hay JWT secret, baja JWKS de `{URL}/auth/v1/.well-known/jwks.json` (ES256/RS256/EdDSA) |
+| `AUTH_MODE` | api | `dev` = `X-Session-Id` anónimo (tests, demo); default: `supabase` si hay `SUPABASE_JWT_SECRET` o `SUPABASE_URL`, si no `dev` |
+
+- En `AUTH_MODE=supabase`: `POST /session` y `POST /auth/login` (demo) responden **403**;
+  todo endpoint privado exige Bearer y aísla por `usr_<sub>` (ajeno → 404).
+- Dashboard de Supabase: habilitar **Google provider** y registrar
+  `https://<dominio>/auth/callback` (+ `http://localhost:3000/auth/callback`) en
+  Authentication → URL Configuration → Redirect URLs.
+- Front sin vars → `/login` muestra fallback con "Continuar sin cuenta" (modo demo).
+- `apiFetch` adjunta `Authorization: Bearer` automático; sin sesión cae a `X-Session-Id` (dev).
 
 ## Proveedores
 

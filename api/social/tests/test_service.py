@@ -5,7 +5,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from conftest import KEY, NOW, OWNER
+from social.tests.conftest import KEY, NOW, OWNER
 from social.adapters import default_adapters
 from social.crypto import TokenCipher
 from social.memory import InMemoryConnectionStore, InMemoryPublicationStore

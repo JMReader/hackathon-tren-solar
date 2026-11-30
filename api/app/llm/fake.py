@@ -11,15 +11,8 @@ from ..models import (
     Platform,
     VoiceContext,
 )
-
-# Marcas de primera persona (contribución propia) vs. colectivas (del equipo).
-_FIRST_PERSON = (
-    r"\byo\b", r"\bdiseñé\b", r"\barmé\b", r"\bcreé\b", r"\bprogramé\b",
-    r"\blancé\b", r"\bescribí\b", r"\baprendí\b", r"\bdecidí\b", r"\bhice\b",
-    r"\bmaqueté\b", r"\bconstruí\b", r"\btesteé\b", r"\bdeployé\b", r"\blideré\b",
-    r"\borganicé\b", r"\bdocumenté\b", r"\bpresenté\b", r"\bme encargué\b",
-    r"\bme tocó\b", r"\bmi rol\b", r"\bmi parte\b",
-)
+from .grounding import FIRST_PERSON_MARKERS as _FIRST_PERSON
+from .grounding import TECH_VOCAB as _TECH
 _COLLECTIVE = (
     r"\bhicimos\b", r"\barmamos\b", r"\bcreamos\b", r"\blanzamos\b",
     r"\bdesarrollamos\b", r"\bconstruimos\b", r"\béramos\b", r"\bequipo\b",
@@ -30,14 +23,6 @@ _CODING_VERBS = (
     r"\bprogramé\b", r"\bmaqueté\b", r"\bdesarrollé\b", r"\bimplementé\b",
     r"\bcodeé\b", r"\bconstruí\b", r"\bdeployé\b",
 )
-_TECH = (
-    "react", "figma", "python", "typescript", "javascript", "next.js", "nextjs",
-    "fastapi", "node", "nodejs", "django", "flask", "vue", "angular", "svelte",
-    "tailwind", "postgres", "postgresql", "sqlite", "supabase", "firebase",
-    "docker", "vercel", "expo", "flutter", "kotlin", "swift", "rails", "ruby",
-    "java", "rust", "astro", "remix", "prisma", "mongodb", "redis", "graphql",
-    "openai", "gemini", "whisper", "llm", "pandas",
-)
 _LEARNING = (r"\baprendí\b", r"\baprendimos\b", r"\bme di cuenta\b", r"\bentendí\b")
 _DATE = (r"\beste finde\b", r"\bhoy\b", r"\bayer\b", r"\besta semana\b",
          r"\bel mes pasado\b", r"\b20\d\d\b")
@@ -45,6 +30,33 @@ _IMPACT = (r"\busuarios\b", r"\bpersonas\b", r"%", r"\bventas\b", r"\bclicks\b",
            r"\bregistros\b", r"\bhoras\b")
 _UNMEASURED = (r"\bno medimos\b", r"\btodavía no\b", r"\baún no\b",
                r"\bsin métricas\b", r"\bno sabemos\b", r"\bno tenemos datos\b")
+
+# Verbos de acción cuyo objeto puede titular el logro ("hicimos <X>" → "<X>").
+_TITLE_VERBS = (
+    r"\bhicimos\b", r"\barmamos\b", r"\bcreamos\b", r"\bdesarrollamos\b",
+    r"\bconstruimos\b", r"\blanzamos\b", r"\bpresentamos\b", r"\bganamos\b",
+    r"\bhice\b", r"\barmé\b", r"\bcreé\b", r"\bconstruí\b", r"\bdesarrollé\b",
+    r"\bimplementé\b", r"\blancé\b", r"\bprogramé\b", r"\bmaqueté\b",
+    r"\bdiseñé\b", r"\brediseñé\b", r"\bmejoré\b", r"\boptimicé\b",
+    r"\bmigré\b", r"\bdeployé\b", r"\btesteé\b", r"\blideré\b",
+    r"\borganicé\b", r"\bdocumenté\b", r"\bpresenté\b", r"\bescribí\b",
+    r"\bme encargué\b",
+)
+_TITLE_VERBS_RE = re.compile("|".join(_TITLE_VERBS))
+# Palabras vacías al inicio del título: artículos, posesivos y preposiciones sueltas.
+_LEADING_WORDS = re.compile(
+    r"^(?:(?:una?|unos|unas|el|la|los|las|todas|todos|mi|mis|"
+    r"de|del|en|con|para|por|que)\s+)+", re.IGNORECASE)
+_MONTHS = (
+    ("enero", "01"), ("febrero", "02"), ("marzo", "03"), ("abril", "04"),
+    ("mayo", "05"), ("junio", "06"), ("julio", "07"), ("agosto", "08"),
+    ("septiembre", "09"), ("setiembre", "09"), ("octubre", "10"),
+    ("noviembre", "11"), ("diciembre", "12"),
+)
+_MONTH_NUM = dict(_MONTHS)
+_MONTH_RE = re.compile(r"\b(" + "|".join(n for n, _ in _MONTHS) + r")\b")
+_ISO_YM = re.compile(r"\b(20\d\d)[-/](0[1-9]|1[0-2])\b")
+_MY_ISO = re.compile(r"\b(0[1-9]|1[0-2])[-/](20\d\d)\b")
 
 
 def _has_any(patterns: tuple[str, ...], text: str) -> bool:
@@ -68,6 +80,56 @@ def _tech_in(text: str) -> list[str]:
 
 def _is_emoji(ch: str) -> bool:
     return unicodedata.category(ch) == "So"
+
+
+def _occurred_on(transcript: str) -> str | None:
+    """YYYY-MM sólo si el relato menciona mes y año; nunca se adivina."""
+    m = _ISO_YM.search(transcript)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    m = _MY_ISO.search(transcript)
+    if m:
+        return f"{m.group(2)}-{m.group(1)}"
+    low = transcript.lower()
+    month = _MONTH_RE.search(low)
+    year = re.search(r"\b20\d\d\b", low)
+    if month and year:
+        return f"{year.group(0)}-{_MONTH_NUM[month.group(1)]}"
+    return None
+
+
+def _suggested_title(sentences: list[str]) -> str | None:
+    """Título derivado del relato: el objeto del primer verbo de acción
+    ("Hicimos una app de turnos en React" → "App de turnos en React").
+    Nunca inventa: si no hay verbo de acción, recorta la primera oración."""
+    for sentence in sentences:
+        m = _TITLE_VERBS_RE.search(sentence.lower())
+        if not m:
+            continue
+        obj = sentence[m.end():]
+        cut = _TITLE_VERBS_RE.search(obj.lower())
+        if cut:
+            obj = obj[: cut.start()]
+        obj = re.split(r"[:;]", obj, maxsplit=1)[0]
+        obj = re.sub(r"[\s,;:]+(?:y|e)$", "", obj.strip(" .,;:!?"),
+                     flags=re.IGNORECASE)
+        obj = _LEADING_WORDS.sub("", obj).strip(" .,;:!?")
+        if len(obj) < 3:
+            continue
+        return _capitalize(_fit80(obj))
+    return _capitalize(_fit80(sentences[0])) if sentences else None
+
+
+def _fit80(text: str) -> str:
+    if len(text) <= 80:
+        return text
+    head = text[:77]
+    head = head[: head.rfind(" ")] if " " in head else head
+    return head.rstrip(" .,;:") + "..."
+
+
+def _capitalize(text: str) -> str:
+    return text[0].upper() + text[1:] if text else text
 
 
 def _category(sentence: str) -> str:
@@ -128,7 +190,10 @@ class FakeLLM:
                 field="role",
                 question="¿Cuál fue tu contribución concreta dentro del equipo?",
             ))
-        return ExtractionResult(facts=facts, open_questions=questions)
+        return ExtractionResult(
+            facts=facts, open_questions=questions,
+            suggested_title=_suggested_title(sentences),
+            occurred_on=_occurred_on(transcript))
 
     # --- redacción ---
 

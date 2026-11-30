@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from conftest import fixture
+from social.tests.conftest import fixture
 from social.models import Platform, Publication, PublishableDraft, SocialConnectionStatus
 
 

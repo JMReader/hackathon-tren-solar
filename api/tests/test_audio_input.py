@@ -9,7 +9,7 @@ from app.llm.fake import FakeLLM
 from app.main import Services, create_app
 from app.stt.fake import FakeTranscriber
 from app.style_reader import FakeStyleReader
-from conftest import PNG_BYTES, complete_onboarding
+from tests.conftest import PNG_BYTES, complete_onboarding
 from fastapi.testclient import TestClient
 
 AUDIO_BYTES = b"RIFF" + b"\x00" * 200  # wav mínimo simulado

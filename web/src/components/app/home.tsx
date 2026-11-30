@@ -7,6 +7,7 @@ import { buttonStyles } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAchievementEntries, useAchievementList, useStoredPortfolio } from "@/lib/api/achievements"
+import { ENABLE_EMPLOYERS, ENABLE_OFFERS } from "@/lib/features"
 import { cn } from "@/lib/utils"
 import {
   NeedsOnboarding,
@@ -161,22 +162,33 @@ export function AppHome() {
               )}
             </div>
           </Card>
-          <Card variant="muted" className="gap-3 p-5">
-            <span className="flex items-center gap-2 text-[13px] font-medium text-ink">
-              <BriefcaseBusiness aria-hidden className="size-4" /> Ofertas y empresas
-            </span>
-            <p className="text-[13px] leading-relaxed text-ink-muted">
-              Mirá ofertas que encajan con tus logros aprobados y cómo te encuentran las empresas.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/app/ofertas" className={cn(buttonStyles({ variant: "outline", size: "sm" }), "self-start")}>
-                Ver ofertas <ArrowRight aria-hidden />
-              </Link>
-              <Link href="/empresas" className={buttonStyles({ variant: "ghost", size: "sm" })}>
-                Vista de empresas
-              </Link>
-            </div>
-          </Card>
+          {(ENABLE_OFFERS || ENABLE_EMPLOYERS) && (
+            <Card variant="muted" className="gap-3 p-5">
+              <span className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                <BriefcaseBusiness aria-hidden className="size-4" />{" "}
+                {ENABLE_OFFERS && ENABLE_EMPLOYERS ? "Ofertas y empresas" : ENABLE_OFFERS ? "Ofertas" : "Empresas"}
+              </span>
+              <p className="text-[13px] leading-relaxed text-ink-muted">
+                {ENABLE_OFFERS
+                  ? ENABLE_EMPLOYERS
+                    ? "Mirá ofertas que encajan con tus logros aprobados y cómo te encuentran las empresas."
+                    : "Mirá ofertas que encajan con tus logros aprobados."
+                  : "Mirá cómo te pueden encontrar las empresas."}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {ENABLE_OFFERS && (
+                  <Link href="/app/ofertas" className={cn(buttonStyles({ variant: "outline", size: "sm" }), "self-start")}>
+                    Ver ofertas <ArrowRight aria-hidden />
+                  </Link>
+                )}
+                {ENABLE_EMPLOYERS && (
+                  <Link href="/empresas" className={buttonStyles({ variant: "ghost", size: "sm" })}>
+                    Vista de empresas
+                  </Link>
+                )}
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
     </AppPage>

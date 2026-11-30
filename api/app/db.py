@@ -27,6 +27,7 @@ class Store:
                     session_id TEXT PRIMARY KEY,
                     revision INTEGER NOT NULL,
                     onboarding_status TEXT NOT NULL,
+                    display_name TEXT,
                     profession TEXT,
                     photo_id TEXT,
                     writing_sample TEXT,
@@ -63,6 +64,8 @@ class Store:
                     transcript TEXT NOT NULL,
                     facts TEXT NOT NULL,
                     open_questions TEXT NOT NULL,
+                    suggested_title TEXT,
+                    occurred_on TEXT,
                     error TEXT,
                     source_metadata TEXT,
                     audio_path TEXT,
@@ -96,6 +99,8 @@ class Store:
                     template_id TEXT NOT NULL,
                     palette_id TEXT NOT NULL,
                     cv_downloadable INTEGER NOT NULL DEFAULT 0,
+                    cv_ats_snapshot TEXT,
+                    cv_ats_approved_at TEXT,
                     slug TEXT UNIQUE,
                     published_revision INTEGER,
                     published_snapshot TEXT,
@@ -176,6 +181,14 @@ class Store:
                 conn.execute(
                     f"ALTER TABLE {table} ADD COLUMN session_id TEXT NOT NULL DEFAULT ''"
                 )
+        ap_cols = {row[1] for row in conn.execute("PRAGMA table_info(author_profiles)")}
+        if ap_cols and "display_name" not in ap_cols:
+            conn.execute("ALTER TABLE author_profiles ADD COLUMN display_name TEXT")
+        ach_cols = {row[1] for row in conn.execute("PRAGMA table_info(achievements)")}
+        if ach_cols:
+            for col in ("suggested_title", "occurred_on"):
+                if col not in ach_cols:
+                    conn.execute(f"ALTER TABLE achievements ADD COLUMN {col} TEXT")
         cp_cols = {row[1] for row in conn.execute("PRAGMA table_info(candidate_profiles)")}
         if cp_cols:
             for col, typedef in (
@@ -191,6 +204,11 @@ class Store:
             for col in ("province", "country"):
                 if col not in es_cols:
                     conn.execute(f"ALTER TABLE employer_searches ADD COLUMN {col} TEXT")
+        pf_cols = {row[1] for row in conn.execute("PRAGMA table_info(portfolios)")}
+        if pf_cols:
+            for col in ("cv_ats_snapshot", "cv_ats_approved_at"):
+                if col not in pf_cols:
+                    conn.execute(f"ALTER TABLE portfolios ADD COLUMN {col} TEXT")
 
     def _conn(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
@@ -215,12 +233,14 @@ class Store:
         with self._lock, self._conn() as conn:
             conn.execute(
                 """INSERT OR REPLACE INTO author_profiles
-                   (session_id,revision,onboarding_status,profession,photo_id,
-                    writing_sample,cv_id,sample_posts,voice_context,style_sync,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                   (session_id,revision,onboarding_status,display_name,profession,
+                    photo_id,writing_sample,cv_id,sample_posts,voice_context,
+                    style_sync,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     profile.session_id, profile.revision, profile.onboarding_status,
-                    profile.profession, profile.photo_id, profile.writing_sample,
+                    profile.display_name, profile.profession, profile.photo_id,
+                    profile.writing_sample,
                     profile.cv_document.cv_id if profile.cv_document else None,
                     json.dumps(sample_posts, ensure_ascii=False),
                     json.dumps(profile.voice_context.model_dump(), ensure_ascii=False)
@@ -254,6 +274,7 @@ class Store:
                 row["writing_sample"],
                 json.loads(row["sample_posts"]),
             ),
+            display_name=row["display_name"] if "display_name" in row.keys() else None,
             profession=row["profession"],
             photo_id=row["photo_id"],
             writing_sample=row["writing_sample"],
@@ -318,13 +339,15 @@ class Store:
             conn.execute(
                 """INSERT OR REPLACE INTO achievements
                    (id,session_id,input_type,status,revision,photo_id,transcript,facts,
-                    open_questions,error,source_metadata,audio_path,created_at,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    open_questions,suggested_title,occurred_on,error,source_metadata,
+                    audio_path,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     a.id, session_id, a.input_type, a.status, a.revision, a.photo_id,
                     a.transcript,
                     json.dumps([f.model_dump() for f in a.facts], ensure_ascii=False),
                     json.dumps([q.model_dump() for q in a.open_questions], ensure_ascii=False),
+                    a.suggested_title, a.occurred_on,
                     json.dumps(a.error.model_dump(), ensure_ascii=False) if a.error else None,
                     json.dumps(source_metadata, ensure_ascii=False) if source_metadata else None,
                     audio_path, now, now,
@@ -373,6 +396,8 @@ class Store:
             transcript=row["transcript"],
             facts=json.loads(row["facts"]),
             open_questions=json.loads(row["open_questions"]),
+            suggested_title=row["suggested_title"] if "suggested_title" in row.keys() else None,
+            occurred_on=row["occurred_on"] if "occurred_on" in row.keys() else None,
             error=json.loads(row["error"]) if row["error"] else None,
         )
 
@@ -440,13 +465,15 @@ class Store:
             conn.execute(
                 """INSERT OR REPLACE INTO portfolios
                    (id,session_id,status,revision,display_name,headline,items,
-                    template_id,palette_id,cv_downloadable,slug,published_revision,
+                    template_id,palette_id,cv_downloadable,cv_ats_snapshot,
+                    cv_ats_approved_at,slug,published_revision,
                     published_snapshot,published_at,created_at,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     row["id"], row["session_id"], row["status"], row["revision"],
                     row["display_name"], row["headline"], row["items"],
                     row["template_id"], row["palette_id"], row["cv_downloadable"],
+                    row.get("cv_ats_snapshot"), row.get("cv_ats_approved_at"),
                     row["slug"], row["published_revision"], row["published_snapshot"],
                     row["published_at"], row["created_at"], row["updated_at"],
                 ),

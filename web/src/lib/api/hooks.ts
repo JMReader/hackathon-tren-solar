@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { toast } from "@/components/ui/toast"
+import { getSession, isSupabaseAuth } from "@/lib/auth/supabase"
 import {
   ApiRequestError,
   apiFetch,
@@ -64,6 +65,12 @@ export function useSessionId() {
     queryKey: ["session"],
     staleTime: Infinity,
     queryFn: async () => {
+      if (isSupabaseAuth()) {
+        const session = await getSession()
+        if (!session) throw new ApiRequestError(401, null)
+        const profile = await apiFetch<AuthorProfile>("/session/profile")
+        return profile.session_id
+      }
       const stored = getSessionId()
       if (stored) {
         try {
@@ -109,6 +116,7 @@ export function useUpdateProfile(sessionId: string | undefined) {
   return useMutation({
     scope: profileScope(sessionId),
     mutationFn: (patch: {
+      display_name?: string | null
       profession?: string | null
       writing_sample?: string | null
     }) => {

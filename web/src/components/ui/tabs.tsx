@@ -47,8 +47,8 @@ function TabsTab({ className, ...props }: ComponentProps<typeof TabsTabPrimitive
     <TabsTabPrimitive
       className={cn(
         "focus-ring relative z-10 inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 text-[13px] font-medium whitespace-nowrap text-ink-muted transition-colors duration-200 ease-out select-none hover:text-ink data-disabled:cursor-not-allowed data-disabled:opacity-45 data-selected:text-ink [&_svg]:size-4",
-        "group-data-[variant=pill]/tabs:h-8 group-data-[variant=pill]/tabs:rounded-full group-data-[variant=pill]/tabs:px-3.5",
-        "group-data-[variant=underline]/tabs:h-10 group-data-[variant=underline]/tabs:rounded-sm",
+        "group-data-[variant=pill]/tabs:h-11 group-data-[variant=pill]/tabs:rounded-full group-data-[variant=pill]/tabs:px-4",
+        "group-data-[variant=underline]/tabs:h-11 group-data-[variant=underline]/tabs:rounded-sm",
         className,
       )}
       {...props}

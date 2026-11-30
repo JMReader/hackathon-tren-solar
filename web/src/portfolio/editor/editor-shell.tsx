@@ -1,15 +1,17 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowRight, LayoutTemplate } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { buttonStyles } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
-import { apiFetch, getAccountName } from "@/lib/api/client"
+import { toast } from "@/components/ui/toast"
+import { ApiRequestError, apiFetch, getAccountName } from "@/lib/api/client"
 import { usePhotoUrls } from "@/lib/use-photo-url"
 import type { Achievement, AuthorProfile } from "@/lib/api/types"
 import { useProfile, useSessionId } from "@/lib/api/hooks"
+import { getPhotoPreview } from "@/lib/photo-preview"
 import { buildEditorPreview, defaultAchievementTitle } from "../build-preview"
 import { demoPortfolio } from "../demo"
 import {
@@ -20,15 +22,20 @@ import {
   type PortfolioRecord,
 } from "../portfolio-api"
 import { setStoredPortfolioId } from "../storage"
+import type { EditableItem } from "./content-editor"
 import { CvGate } from "./cv-gate"
 import { PortfolioEditor } from "./editor"
 
-const toItem = (a: Achievement) => ({
-  achievement_id: a.id,
-  title: defaultAchievementTitle(a),
-  occurred_on: null,
-  show_photo: true,
-})
+/** Mirrors _item_title in the API: suggested_title if it's usable, else the first fact. */
+const toItem = (a: Achievement) => {
+  const suggested = a.suggested_title?.trim() ?? ""
+  return {
+    achievement_id: a.id,
+    title: suggested.length >= 3 ? suggested.slice(0, 80) : defaultAchievementTitle(a),
+    occurred_on: a.occurred_on ?? null,
+    show_photo: true,
+  }
+}
 
 async function loadOrCreatePortfolio(
   profile: AuthorProfile,
@@ -39,16 +46,10 @@ async function loadOrCreatePortfolio(
     setStoredPortfolioId(current.id)
     return current
   }
-  const account = getAccountName()?.trim()
-  const displayName =
-    account && account.length >= 2
-      ? account
-      : (profile.profession?.trim().length ?? 0) >= 2
-        ? profile.profession!.trim()
-        : "Tu portfolio"
+  const name = (profile.display_name ?? getAccountName() ?? "").trim()
   const created = await createPortfolio({
-    display_name: displayName,
-    headline: profile.profession,
+    display_name: name.length >= 2 ? name.slice(0, 60) : "Tu portfolio",
+    headline: null,
     items: approved.slice(0, 12).map(toItem),
     template_id: "esencial",
     palette_id: "azul-salina",
@@ -88,10 +89,14 @@ function EmptyPortfolio() {
 }
 
 export function PortfolioEditorShell({ embedded = false }: { embedded?: boolean }) {
+  const queryClient = useQueryClient()
   const session = useSessionId()
   const sessionId = session.data
   const profileQuery = useProfile(sessionId)
   const [showExample, setShowExample] = useState(false)
+  // Saves run one after another and each uses the revision the previous one returned.
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const savedRevision = useRef<number | null>(null)
   const cvId = profileQuery.data?.cv_document?.cv_id ?? null
 
   const achievementsQuery = useQuery({
@@ -160,20 +165,65 @@ export function PortfolioEditorShell({ embedded = false }: { embedded?: boolean 
     (photoId) => (photoId ? (photoUrls.get(photoId) ?? null) : null),
   )
 
-  async function persist(patch: Omit<Parameters<typeof updatePortfolio>[1], "revision">) {
-    const latest = portfolioQuery.data!
-    const next = await updatePortfolio(latest.id, { ...patch, revision: latest.revision })
-    setStoredPortfolioId(next.id)
-    await portfolioQuery.refetch()
-    return next
+  function persist(patch: Omit<Parameters<typeof updatePortfolio>[1], "revision">) {
+    const run = async () => {
+      const latest = portfolioQuery.data!
+      const revision = Math.max(savedRevision.current ?? 0, latest.revision)
+      try {
+        const next = await updatePortfolio(latest.id, { ...patch, revision })
+        savedRevision.current = next.revision
+        setStoredPortfolioId(next.id)
+        void portfolioQuery.refetch()
+        return next
+      } catch (error) {
+        if (error instanceof ApiRequestError && error.status === 409) {
+          savedRevision.current = null
+          await portfolioQuery.refetch()
+        }
+        throw error
+      }
+    }
+    const result = saveQueue.current.then(run, run)
+    saveQueue.current = result.catch(() => undefined)
+    return result
   }
+
+
+  const approvedById = new Map(approved.map((a) => [a.id, a]))
+  const draftItems: EditableItem[] = record.items.map((item, i) => {
+    const ach = approvedById.get(item.achievement_id)
+    return {
+      ...item,
+      has_photo: Boolean(ach?.photo_id),
+      photo_url: getPhotoPreview(ach?.photo_id),
+      facts: preview.items[i]?.facts ?? [],
+    }
+  })
 
   return (
     <PortfolioEditor
-      key={`${record.id}-${record.revision}`}
+      key={record.id}
       portfolio={preview}
       isDemo={false}
       embedded={embedded}
+      draft={{ record, items: draftItems }}
+      headlinePlaceholder={profileQuery.data.profession ?? undefined}
+      onDraftChange={async (patch) => {
+        await persist(patch)
+        if (patch.display_name === undefined || !sessionId || !profileQuery.data) return
+        try {
+          const profile = await apiFetch<AuthorProfile>("/session/profile", {
+            method: "PATCH",
+            json: { revision: profileQuery.data.revision, display_name: patch.display_name },
+          })
+          queryClient.setQueryData(["profile", sessionId], profile)
+        } catch {
+          void queryClient.invalidateQueries({ queryKey: ["profile", sessionId] })
+          toast.error("Tu perfil no pudo actualizarse", {
+            description: "El nombre del portfolio sí quedó guardado.",
+          })
+        }
+      }}
       publicSlug={record.status === "published" && record.slug && record.published_revision === record.revision ? record.slug : null}
       outdatedSlug={record.status === "published" && record.published_revision !== record.revision ? record.slug : null}
       hasCv={record.has_cv}

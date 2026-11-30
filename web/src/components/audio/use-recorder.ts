@@ -13,7 +13,9 @@ function pickMimeType() {
 
 function describeError(error: unknown) {
   if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")) {
-    return new Error("Necesitamos permiso para usar el micrófono. Habilitalo en el navegador y probá de nuevo.")
+    return new Error(
+      "Sin permiso de micrófono: tocá el candado o los ajustes del sitio en la barra del navegador, habilitalo y probá de nuevo.",
+    )
   }
   if (error instanceof DOMException && error.name === "NotFoundError") {
     return new Error("No encontramos un micrófono conectado.")

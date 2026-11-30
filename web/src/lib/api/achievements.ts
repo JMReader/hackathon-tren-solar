@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useSyncExternalStore } from "react"
 import { toast } from "@/components/ui/toast"
 import { achievementsIndex, type AchievementEntry } from "@/lib/achievements-index"
-import { addCurrentPortfolioItem, fetchCurrentPortfolio } from "@/portfolio/portfolio-api"
+import { addCurrentPortfolioItem, fetchCurrentPortfolio, updatePortfolio } from "@/portfolio/portfolio-api"
 import { ApiRequestError, apiFetch } from "./client"
 import type { Achievement, ApiError, AssistedShare, Draft, Fact, GenerateDraftsResponse, Platform, Publication } from "./types"
 
@@ -109,11 +109,22 @@ export function useStoredPortfolio(sessionId: string | undefined, enabled = true
   })
 }
 
-/** The person chose to add this approved achievement to their portfolio. */
+/** The person chose to add this approved achievement to their portfolio.
+ *  The add endpoint only takes the id, so an edited title/date lands via PATCH afterwards. */
 export function useAddToPortfolio(achievementId: string, sessionId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => addCurrentPortfolioItem(achievementId),
+    mutationFn: async (meta: { title: string; occurred_on: string } = { title: "", occurred_on: "" }) => {
+      const portfolio = await addCurrentPortfolioItem(achievementId)
+      const item = portfolio.items.find((i) => i.achievement_id === achievementId)
+      if (!item) return portfolio
+      const next = { ...item, title: meta.title.trim() || item.title, occurred_on: meta.occurred_on || null }
+      if (next.title === item.title && next.occurred_on === item.occurred_on) return portfolio
+      return updatePortfolio(portfolio.id, {
+        revision: portfolio.revision,
+        items: portfolio.items.map((i) => (i.achievement_id === achievementId ? next : i)),
+      })
+    },
     onSuccess: (portfolio) => {
       queryClient.setQueryData(["portfolio-summary", sessionId], portfolio)
       void queryClient.invalidateQueries({ queryKey: ["portfolio-draft"] })
@@ -204,7 +215,12 @@ export function useApproveAndDraft(id: string, sessionId: string | undefined) {
     },
     onError: (error) => {
       if (error instanceof ApiRequestError && error.status === 502) {
-        toast.error("No pudimos escribir los posts", { description: "El generador no respondió. Probá de nuevo en un momento." })
+        toast.error("No pudimos escribir los posts", {
+          description:
+            apiErrorCode(error) === "llm_unsupported_draft"
+              ? "El texto que salió no se apoyaba en tus hechos. Revisá o sumá hechos y volvé a probar."
+              : "El generador no respondió. Probá de nuevo en un momento.",
+        })
         return
       }
       onConflictOrError(queryClient, achievementKey(id), error)
@@ -246,16 +262,32 @@ export function useDraftPublications(draftId: string | undefined, sessionId: str
   })
 }
 
-export function usePublishDraft(draft: Draft) {
+/** El envío quedó en duda (unknown) y la persona verificó que no salió: libera el borrador para reintentar. */
+export function useResolveNotPublished(draftId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      apiFetch<Publication>(`/drafts/${draft.id}/publications`, {
+    mutationFn: (publicationId: string) =>
+      apiFetch<Publication>(`/publications/${publicationId}/resolution`, { method: "POST", json: { outcome: "not_published" } }),
+    onSettled: () => {
+      if (draftId) void queryClient.invalidateQueries({ queryKey: publicationsKey(draftId) })
+    },
+    onError: (error) => toast.error("No pudimos actualizar el estado", { description: apiErrorMessage(error, "Probá de nuevo en un momento.") }),
+  })
+}
+
+export function usePublishDraft(draft: Draft | undefined) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => {
+      if (!draft) throw new Error("Borrador todavía no cargado")
+      return apiFetch<Publication>(`/drafts/${draft.id}/publications`, {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
         json: { draft_revision: draft.revision, confirm_publish: true },
-      }),
+      })
+    },
     onSuccess: (publication) => {
+      if (!draft) return
       queryClient.setQueryData(publicationsKey(draft.id), (old: Publication[] | undefined) => [
         publication,
         ...(old ?? []),
@@ -263,7 +295,7 @@ export function usePublishDraft(draft: Draft) {
       void queryClient.invalidateQueries({ queryKey: publicationsKey(draft.id) })
     },
     onError: () => {
-      void queryClient.invalidateQueries({ queryKey: publicationsKey(draft.id) })
+      if (draft) void queryClient.invalidateQueries({ queryKey: publicationsKey(draft.id) })
     },
   })
 }

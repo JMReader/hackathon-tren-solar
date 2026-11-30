@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 
-from conftest import (PNG_BYTES, TRANSCRIPT, WRITING_SAMPLE, approve, fixture,
+from tests.conftest import (PNG_BYTES, TRANSCRIPT, WRITING_SAMPLE, approve, fixture,
                       upload_photo)
 
 
@@ -62,6 +62,37 @@ def test_patch_profile_and_revision_conflict(client, auth):
                          json={"revision": 1, "profession": "Otra"})
     assert stale.status_code == 409
     assert stale.json()["error"]["code"] == "profile_revision_conflict"
+
+
+def test_display_name_patch_persists_and_clears(client, auth):
+    """Issue #36: display_name editable por PATCH; no pisa profession."""
+    resp = client.patch("/api/v1/session/profile", headers=auth,
+                        json={"revision": _rev(client, auth),
+                              "display_name": "Ana Dev"})
+    assert resp.status_code == 200
+    p = resp.json()
+    assert p["display_name"] == "Ana Dev"
+    assert p["profession"] is None
+    assert _profile(client, auth)["display_name"] == "Ana Dev"
+
+    cleared = client.patch("/api/v1/session/profile", headers=auth,
+                           json={"revision": _rev(client, auth),
+                                 "display_name": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["display_name"] is None
+
+
+def test_demo_login_sets_display_name_not_profession(client, services):
+    """Issue #36: el login demo dejó de escribir el nombre en profession."""
+    services.sessions.demo_accounts = [
+        {"email": "ana@dev.io", "password": "pw", "display_name": "Ana Dev"}]
+    resp = client.post("/api/v1/auth/login",
+                       json={"email": "ana@dev.io", "password": "pw"})
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "Ana Dev"
+    p = _profile(client, {"X-Session-Id": resp.json()["session_id"]})
+    assert p["display_name"] == "Ana Dev"
+    assert p["profession"] is None
 
 
 def test_writing_sample_min_length(client, auth):

@@ -1,13 +1,15 @@
 "use client"
 
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { BriefcaseBusiness, House, LayoutTemplate, LogOut, Mic, UserRound, type LucideIcon } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { Suspense, type ReactNode } from "react"
 import { SocialSync } from "@/components/social-sync"
 import { useProfile, useSessionId } from "@/lib/api/hooks"
-import { getAccountName, signOut } from "@/lib/api/client"
+import { getAccountName, signOut as forgetLocal } from "@/lib/api/client"
+import { getSession, isSupabaseAuth, signOut as signOutSupabase } from "@/lib/auth/supabase"
+import { ENABLE_OFFERS } from "@/lib/features"
 import { usePhotoUrl } from "@/lib/use-photo-url"
 import { useIsClient } from "@/lib/use-is-client"
 import { cn } from "@/lib/utils"
@@ -18,16 +20,19 @@ const NAV: NavItem[] = [
   { href: "/app", label: "Inicio", short: "Inicio", icon: House, match: (p) => p === "/app" },
   { href: "/app/crear", label: "Crear post", short: "Crear", icon: Mic, match: (p) => p.startsWith("/app/crear") },
   { href: "/app/portfolio", label: "Portfolio", short: "Portfolio", icon: LayoutTemplate, match: (p) => p.startsWith("/app/portfolio") },
-  { href: "/app/ofertas", label: "Ofertas", short: "Ofertas", icon: BriefcaseBusiness, match: (p) => p.startsWith("/app/ofertas") },
+  ...(ENABLE_OFFERS
+    ? [{ href: "/app/ofertas", label: "Ofertas", short: "Ofertas", icon: BriefcaseBusiness, match: (p: string) => p.startsWith("/app/ofertas") }]
+    : []),
   { href: "/onboarding", label: "Mi perfil", short: "Perfil", icon: UserRound, match: (p) => p.startsWith("/onboarding") },
 ]
 
 function useSignOut() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  return () => {
-    const hadAccount = Boolean(getAccountName())
-    signOut()
+  return async () => {
+    const hadAccount = isSupabaseAuth() || Boolean(getAccountName())
+    await signOutSupabase().catch(() => undefined)
+    forgetLocal()
     queryClient.clear()
     router.replace(hadAccount ? "/login" : "/")
   }
@@ -40,6 +45,18 @@ function UserChip() {
   const account = isClient ? getAccountName() : null
   const photo = usePhotoUrl(profile?.photo_id)
   const out = useSignOut()
+  const { data: authSession } = useQuery({
+    queryKey: ["supabase-user"],
+    staleTime: Infinity,
+    enabled: isSupabaseAuth(),
+    queryFn: getSession,
+  })
+  const name = account ?? profile?.display_name ?? profile?.profession ?? "Tu perfil"
+  const detail = isSupabaseAuth()
+    ? (authSession?.user.email ?? "Tu cuenta")
+    : account
+      ? "Cuenta del equipo"
+      : "Sesión anónima · 24 h"
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
@@ -52,15 +69,13 @@ function UserChip() {
           )}
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-sm text-inverse">{account ?? profile?.profession ?? "Tu perfil"}</span>
-          <span className="block truncate text-xs text-on-dark-muted">
-            {account ? (profile?.profession && profile.profession !== account ? profile.profession : "Cuenta de demo") : "Sesión anónima · 24 h"}
-          </span>
+          <span className="block truncate text-sm text-inverse">{name}</span>
+          <span className="block truncate text-xs text-on-dark-muted">{detail}</span>
         </span>
       </div>
       <button
         type="button"
-        onClick={out}
+        onClick={() => void out()}
         className="focus-ring pressable flex h-9 items-center gap-2 self-start rounded-full px-3 text-[13px] text-on-dark hover:bg-white/6 hover:text-inverse"
       >
         <LogOut aria-hidden className="size-4" /> Cerrar sesión
@@ -74,7 +89,7 @@ function MobileSignOut() {
   return (
     <button
       type="button"
-      onClick={out}
+      onClick={() => void out()}
       aria-label="Cerrar sesión"
       className="focus-ring flex size-10 items-center justify-center rounded-full text-on-dark hover:bg-white/10 hover:text-inverse"
     >
@@ -115,8 +130,12 @@ function SideNav({ pathname }: { pathname: string }) {
 function BottomNav({ pathname }: { pathname: string }) {
   return (
     <nav
+      data-app-nav
       aria-label="Secciones"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden"
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-40 grid border-t border-white/8 bg-night/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden",
+        NAV.length === 5 ? "grid-cols-5" : "grid-cols-4",
+      )}
     >
       {NAV.map((item) => {
         const active = item.match(pathname)

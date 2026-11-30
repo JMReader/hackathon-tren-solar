@@ -47,6 +47,7 @@ interface StoredSession {
   expiresAt: string
   revision: number
   onboardingStatus: OnboardingStatus
+  displayName: string | null
   profession: string | null
   photoId: string | null
   writingSample: string | null
@@ -63,12 +64,14 @@ interface StoredSession {
 interface MockStore {
   sessions: Map<string, StoredSession>
   media: Map<string, MediaAsset>
+  blobs: Map<string, Blob>
 }
 
 const g = globalThis as typeof globalThis & { __trenSolarMockStore?: MockStore }
 const store: MockStore = (g.__trenSolarMockStore ??= {
   sessions: new Map(),
   media: new Map(),
+  blobs: new Map(),
 })
 
 export function apiError(
@@ -118,6 +121,7 @@ export function createSession(): SessionCreated {
     expiresAt,
     revision: 1,
     onboardingStatus: "not_started",
+    displayName: null,
     profession: null,
     photoId: null,
     writingSample: null,
@@ -133,7 +137,7 @@ export function createSession(): SessionCreated {
 export function stampDemoDisplayName(sessionId: string, displayName: string): boolean {
   const session = store.sessions.get(sessionId)
   if (!session) return false
-  session.profession = displayName
+  session.displayName = displayName
   session.voiceContext = {
     language: "es-AR",
     author_hint: displayName,
@@ -163,6 +167,7 @@ export function toProfile(s: StoredSession): AuthorProfile {
     onboarding_status: s.onboardingStatus,
     revision: s.revision,
     ready_for_achievement: readyForAchievement(s),
+    display_name: s.displayName,
     profession: s.profession,
     photo_id: s.photoId,
     writing_sample: s.writingSample,
@@ -204,6 +209,16 @@ export async function updateProfile(
   if (conflict) return conflict
 
   if (
+    body.display_name !== undefined &&
+    body.display_name !== null &&
+    body.display_name.length < 2
+  )
+    return apiError(
+      400,
+      "display_name_too_short",
+      "El nombre necesita al menos 2 caracteres",
+    )
+  if (
     body.profession !== undefined &&
     body.profession !== null &&
     body.profession.length < 2
@@ -212,6 +227,16 @@ export async function updateProfile(
       400,
       "profession_too_short",
       "La profesión necesita al menos 2 caracteres",
+    )
+  if (
+    body.display_name !== undefined &&
+    body.display_name !== null &&
+    (body.display_name.length < 2 || body.display_name.length > 60)
+  )
+    return apiError(
+      400,
+      "display_name_invalid",
+      "El nombre tiene que tener entre 2 y 60 caracteres",
     )
   if (
     typeof body.writing_sample === "string" &&
@@ -224,6 +249,7 @@ export async function updateProfile(
       "La muestra de escritura necesita al menos 20 caracteres",
     )
 
+  if (body.display_name !== undefined) s.displayName = body.display_name
   if (body.profession !== undefined) s.profession = body.profession
   if (body.writing_sample !== undefined) s.writingSample = body.writing_sample
   mutate(s)
@@ -301,11 +327,22 @@ export function saveImage(file: File): MediaAsset | Response {
   }
   store.media.set(asset.photo_id, asset)
   mediaFiles.set(asset.photo_id, { file, owner: null })
+  store.blobs.set(asset.photo_id, file)
   return asset
 }
 
 export function hasMedia(photoId: string) {
   return store.media.has(photoId)
+}
+
+/** Bytes of an uploaded file (photo or CV), for the mock /p/{slug} media routes. */
+export function blobFor(id: string): Blob | null {
+  return store.blobs.get(id) ?? null
+}
+
+/** Session lookup by id, for the mock public routes that resolve an owner. */
+export function findSession(id: string): StoredSession | null {
+  return store.sessions.get(id) ?? null
 }
 
 export async function uploadCv(
@@ -325,6 +362,7 @@ export async function uploadCv(
     mime_type: file.type,
     size_bytes: file.size,
   }
+  store.blobs.set(s.cvDocument.cv_id, file)
   mutate(s)
   return Response.json(toProfile(s), { status: 201 })
 }
