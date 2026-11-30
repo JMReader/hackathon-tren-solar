@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from social.router import create_router as create_social_router
 
+from .auth import SupabaseJWTVerifier
 from .config import Settings
 from .db import Store
 from .db_postgres import PostgresStore
@@ -34,7 +35,7 @@ from .supabase_storage import SupabaseMediaBackend
 class Services:
     def __init__(self, settings: Settings | None = None,
                  llm=None, transcriber=None, style_reader=None,
-                 social_settings=None, social_http=None):
+                 social_settings=None, social_http=None, verifier=None):
         settings = settings or Settings.from_env()
         self.settings = settings
         pg_dsn = settings.postgres_dsn
@@ -62,8 +63,15 @@ class Services:
             fake_posts = os.environ.get("FAKE_STYLE_POSTS")
             style_reader = (build_style_reader(fake_posts) if fake_posts
                             else SocialStyleReader(self.social.service))
+        if verifier is None:
+            verifier = SupabaseJWTVerifier(
+                jwt_secret=settings.supabase_jwt_secret,
+                supabase_url=settings.supabase_url,
+            )
         self.sessions = SessionService(store, media, style_reader, ttl,
-                                       demo_accounts=settings.demo_accounts)
+                                       demo_accounts=settings.demo_accounts,
+                                       verifier=verifier,
+                                       auth_mode=settings.resolved_auth_mode)
         self.portfolio = PortfolioService(store, media)
         self.employer = EmployerService(store, demo_enabled=settings.employer_demo)
 
@@ -121,8 +129,9 @@ def create_app(services: Services | None = None,
         prefix="/api/v1",
     )
 
-    def social_owner(x_session_id: str | None = Header(None)) -> str:
-        return svc.sessions.require_session(x_session_id)
+    def social_owner(x_session_id: str | None = Header(None),
+                     authorization: str | None = Header(None)) -> str:
+        return svc.sessions.require_identity(x_session_id, authorization)
 
     app.include_router(
         create_social_router(svc.social.service, svc.social.flow, social_owner),

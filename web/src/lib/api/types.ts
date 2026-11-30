@@ -43,6 +43,7 @@ export interface AuthorProfile {
   onboarding_status: OnboardingStatus
   revision: number
   ready_for_achievement: boolean
+  display_name?: string | null
   profession: string | null
   photo_id: string | null
   writing_sample: string | null

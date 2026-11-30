@@ -22,8 +22,9 @@ def create_portfolio_router(
 ) -> APIRouter:
     router = APIRouter()
 
-    def require_session(x_session_id: str | None = Header(None)) -> str:
-        return sessions.require_session(x_session_id)
+    def require_session(x_session_id: str | None = Header(None),
+                        authorization: str | None = Header(None)) -> str:
+        return sessions.require_identity(x_session_id, authorization)
 
     SessionHeader = Annotated[str, Depends(require_session)]
 

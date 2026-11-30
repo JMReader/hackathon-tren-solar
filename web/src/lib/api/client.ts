@@ -1,3 +1,5 @@
+import { getAccessToken } from "@/lib/auth/supabase"
+
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api/v1"
 const SESSION_KEY = "tren-solar.session-id"
 
@@ -63,8 +65,13 @@ type ApiInit = Omit<RequestInit, "body"> & {
 export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, formData, headers, body: initBody, ...rest } = init
   const merged = new Headers(headers)
-  const sessionId = getSessionId()
-  if (sessionId) merged.set("X-Session-Id", sessionId)
+  const token = await getAccessToken()
+  if (token) {
+    merged.set("Authorization", `Bearer ${token}`)
+  } else {
+    const sessionId = getSessionId()
+    if (sessionId) merged.set("X-Session-Id", sessionId)
+  }
 
   let body = initBody
   if (json !== undefined) {
