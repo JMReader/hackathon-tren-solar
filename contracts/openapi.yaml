@@ -680,6 +680,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /portfolios/current/cv-ats:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - portfolio
+      summary: Previsualizar el CV en formato ATS antes de aprobarlo (Issue #40)
+      description: |
+        Devuelve el contenido exacto del CV ATS generado desde el CV subido (texto extraído en orden de lectura, sin inventar) más los hechos aprobados como sección "Logros". `status` es `no_cv` si falta el CV, `unreadable` si no se pudo extraer texto (p. ej. escaneado) o `ready` si hay documento. `approved` y `stale` describen el consentimiento vigente.
+      operationId: getCvAtsPreview
+      responses:
+        '200':
+          description: Vista previa del CV ATS con su estado de aprobación
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvAtsPreview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portfolios/current/cv-ats/pdf:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    get:
+      tags:
+      - portfolio
+      summary: Descargar el borrador del CV ATS en PDF (privado)
+      operationId: getCvAtsPdf
+      responses:
+        '200':
+          description: PDF ATS del contenido actual (una columna, texto seleccionable)
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /portfolios/current/cv-ats/approve:
+    parameters:
+    - $ref: '#/components/parameters/SessionId'
+    post:
+      tags:
+      - portfolio
+      summary: Aprobar el CV ATS para descarga pública (Issue #40)
+      description: |
+        Congela una copia del contenido generado en este momento: `GET /p/{slug}/cv` sirve exactamente esa versión aprobada, aunque después cambien los datos (en ese caso `stale` queda true en la vista previa). Aprobar también activa `cv_downloadable`; apagar `cv_downloadable` retira el archivo público aunque la aprobación siga guardada. El PDF original subido nunca se expone.
+      operationId: approveCvAts
+      responses:
+        '200':
+          description: CV ATS aprobado; devuelve la vista previa con approved=true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CvAtsPreview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: '`cv_ats_unavailable` si no hay CV o el texto no se pudo extraer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /portfolios/{id}:
     parameters:
     - $ref: '#/components/parameters/SessionId'
@@ -831,11 +899,13 @@ paths:
     get:
       tags:
       - portfolio
-      summary: Descargar CV sólo si la persona activó cv_downloadable
+      summary: Descargar el CV en formato ATS aprobado por la persona
+      description: |
+        PDF generado por el backend en formato ATS (una columna, texto seleccionable, secciones estándar + "Logros" con los hechos aprobados). Sólo existe si el portfolio está publicado, `cv_downloadable` está activo y la persona aprobó su CV ATS. El PDF original subido sigue privado.
       operationId: getPublicPortfolioCv
       responses:
         '200':
-          description: PDF del CV
+          description: PDF del CV en formato ATS
           content:
             application/pdf:
               schema:
@@ -2171,10 +2241,79 @@ components:
           type:
           - string
           - 'null'
-          description: Sólo si cv_downloadable; ruta /p/{slug}/cv
+          description: Sólo si cv_downloadable y el CV ATS está aprobado; ruta /p/{slug}/cv
         published_at:
           type: string
           format: date-time
+    CvAtsSection:
+      type: object
+      required:
+      - title
+      - paragraphs
+      properties:
+        title:
+          type: string
+          description: Título de sección estándar (Experiencia, Educación, Habilidades, Logros…) tomado del propio CV o "Logros" para los hechos aprobados.
+        paragraphs:
+          type: array
+          items:
+            type: string
+    CvAtsDocument:
+      type: object
+      required:
+      - name
+      - headline
+      - sections
+      properties:
+        name:
+          type: string
+        headline:
+          type:
+          - string
+          - 'null'
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/CvAtsSection'
+    CvAtsPreview:
+      type: object
+      required:
+      - status
+      - approved
+      - approved_at
+      - stale
+      - cv
+      - pdf_url
+      properties:
+        status:
+          type: string
+          enum: [no_cv, unreadable, ready]
+          description: ready = hay documento para aprobar; unreadable = el CV subido no tiene texto extraíble (escaneado); no_cv = no hay CV subido.
+        approved:
+          type: boolean
+          description: Hay un snapshot aprobado vigente; GET /p/{slug}/cv sirve exactamente esa versión.
+        approved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        stale:
+          type: boolean
+          description: El contenido aprobado difiere del que se generaría hoy; conviene re-aprobar.
+        message:
+          type:
+          - string
+          - 'null'
+          description: Aviso para la persona (p. ej. CV escaneado).
+        cv:
+          oneOf:
+          - $ref: '#/components/schemas/CvAtsDocument'
+          - type: 'null'
+        pdf_url:
+          type:
+          - string
+          - 'null'
+          description: Ruta del borrador en PDF, /portfolios/current/cv-ats/pdf.
     EmployerInfo:
       type: object
       required: [id, name, verified, plan]

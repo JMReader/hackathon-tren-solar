@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -7,14 +8,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from fastapi import Response
 from fastapi.responses import FileResponse
 
 from ..errors import ApiError, invalid_state, not_found, revision_conflict
 from ..ids import new_id
 from ..media_store import MediaStore
-from . import catalog
+from . import catalog, cv_ats
 from .models import (
     CreatePortfolioRequest,
+    CvAtsDocument,
+    CvAtsPreview,
+    CvAtsSection,
     Portfolio,
     PortfolioItemInput,
     ProInterestRequest,
@@ -158,6 +163,8 @@ class PortfolioService:
             "template_id": req.template_id,
             "palette_id": req.palette_id,
             "cv_downloadable": 1 if req.cv_downloadable else 0,
+            "cv_ats_snapshot": None,
+            "cv_ats_approved_at": None,
             "slug": None,
             "published_revision": None,
             "published_snapshot": None,
@@ -279,7 +286,7 @@ class PortfolioService:
             f"{base}/p/{slug}/media/{profile.photo_id}" if profile.photo_id else None
         )
         cv_url = None
-        if row["cv_downloadable"] and profile.cv_document:
+        if row["cv_downloadable"] and profile.cv_document and row.get("cv_ats_snapshot"):
             cv_url = f"{base}/p/{slug}/cv"
         items_out = []
         for raw in json.loads(row["items"]):
@@ -357,7 +364,15 @@ class PortfolioService:
         data = _as_dict(row) if row else {}
         if not row or data.get("status") != "published" or not data.get("published_snapshot"):
             raise not_found("portfolio", slug)
-        return PublicPortfolio.model_validate(json.loads(data["published_snapshot"]))
+        snapshot = json.loads(data["published_snapshot"])
+        # cv_url sigue el consentimiento actual (descargable + ATS aprobado),
+        # no el snapshot congelado: aprobar o apagar el CV no exige republicar.
+        snapshot["cv_url"] = (
+            f"/api/v1/p/{slug}/cv"
+            if data.get("cv_downloadable") and data.get("cv_ats_snapshot")
+            else None
+        )
+        return PublicPortfolio.model_validate(snapshot)
 
     def _snapshot_media_ids(self, snapshot: dict) -> set[str]:
         allowed: set[str] = set()
@@ -383,39 +398,144 @@ class PortfolioService:
         media_type = mime.mime_type if mime else "application/octet-stream"
         return FileResponse(path, media_type=media_type)
 
-    def get_public_cv(self, slug: str) -> FileResponse:
+    def get_public_cv(self, slug: str) -> Response:
+        """CV en formato ATS generado; el PDF original subido sigue privado (#40).
+
+        Sólo si el portfolio está publicado, la persona dejó `cv_downloadable`
+        activo y aprobó la versión ATS: se sirve exactamente lo que aprobó.
+        """
         row = _as_dict(self.store.get_portfolio_by_slug(slug) or {})
         if not row or row.get("status") != "published" or not row.get("published_snapshot"):
             raise not_found("portfolio", slug)
-        if not row.get("cv_downloadable"):
+        if not row.get("cv_downloadable") or not row.get("cv_ats_snapshot"):
             raise not_found("cv", slug)
-        snapshot = json.loads(row["published_snapshot"])
-        if not snapshot.get("cv_url"):
-            raise not_found("cv", slug)
-        session_id = row["session_id"]
+        stored = json.loads(row["cv_ats_snapshot"])
+        created = datetime.fromisoformat(stored["approved_at"].replace("Z", "+00:00"))
+        pdf = cv_ats.render_pdf(stored["document"], created=created)
+        return Response(
+            content=pdf, media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="cv-{slug}.pdf"'},
+        )
+
+    # --- CV ATS: previsualización y aprobación (privado) ---
+
+    def _current_row(self, session_id: str) -> dict[str, Any]:
+        row = self.store.get_portfolio_by_session(session_id)
+        if row is None:
+            raise not_found("portfolio", "current")
+        return _as_dict(row)
+
+    def _cv_bytes(self, session_id: str) -> tuple[bytes | None, str | None]:
         profile_row = self.store.get_profile(session_id)
         if profile_row is None:
-            raise not_found("cv", slug)
+            return None, None
         profile, _ = profile_row
         if profile.cv_document is None:
-            raise not_found("cv", slug)
-        cv_id = profile.cv_document.cv_id
-        cv_row = self.store.get_cv(cv_id)
+            return None, None
+        cv_row = self.store.get_cv(profile.cv_document.cv_id)
         if cv_row is None:
-            raise not_found("cv", slug)
-        ref = cv_row["local_path"] if isinstance(cv_row, dict) else cv_row["local_path"]
-        path: str | None
+            return None, None
+        cv_row = _as_dict(cv_row)
+        ref = cv_row["local_path"]
+        path: str | None = None
         if hasattr(self.media, "materialize_cv"):
             mat = self.media.materialize_cv(ref)  # type: ignore[attr-defined]
             path = str(mat) if mat and mat.is_file() else None
-        else:
-            path = str(Path(self.media.cv_path(cv_id, ".pdf")))
-            if not Path(path).is_file():
-                path = ref if Path(ref).is_file() else None
-        if not path or not Path(path).is_file():
-            raise not_found("cv", slug)
-        return FileResponse(path, media_type="application/pdf",
-                            filename=f"{slug}-cv.pdf")
+        elif Path(ref).is_file():
+            path = ref
+        if not path:
+            return None, cv_row["mime_type"]
+        return Path(path).read_bytes(), cv_row["mime_type"]
+
+    def _cv_ats_items(self, row: dict[str, Any]) -> list[dict]:
+        """Ítems resueltos para la sección Logros: título, fecha y hechos aprobados."""
+        resolved = []
+        for raw in json.loads(row["items"]):
+            item = PortfolioItemInput.model_validate(raw)
+            ach = self.store.get_achievement(item.achievement_id)
+            if ach is None or ach.status != "approved":
+                continue
+            resolved.append({
+                "title": item.title,
+                "occurred_on": item.occurred_on,
+                "facts": [f.text for f in ach.facts],
+            })
+        return resolved
+
+    @staticmethod
+    def _doc_hash(document: dict) -> str:
+        raw = json.dumps(document, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _build_cv_ats(self, row: dict[str, Any], session_id: str):
+        """Documento ATS actual + estado: no_cv | unreadable | ready."""
+        profile_row = self.store.get_profile(session_id)
+        profile = profile_row[0] if profile_row else None
+        name = row["display_name"] or (profile.display_name if profile else None) or "Tu CV"
+        headline = row["headline"] or (profile.profession if profile else None)
+        data, mime = self._cv_bytes(session_id)
+        if data is None:
+            return None, "no_cv", "Todavía no subiste tu CV."
+        text = cv_ats.extract_text(data, mime)
+        if len("".join(cv_ats.clean_lines(text))) < cv_ats.MIN_EXTRACTED_CHARS:
+            return None, "unreadable", (
+                "No pudimos leer el texto de tu CV (puede estar escaneado). "
+                "Subilo como PDF con texto o TXT para generar la versión ATS."
+            )
+        document = cv_ats.build_document(
+            name, headline, text, self._cv_ats_items(row))
+        return document, "ready", None
+
+    def get_cv_ats(self, session_id: str) -> CvAtsPreview:
+        row = self._current_row(session_id)
+        document, status, message = self._build_cv_ats(row, session_id)
+        stored = json.loads(row["cv_ats_snapshot"]) if row.get("cv_ats_snapshot") else None
+        approved = stored is not None
+        stale = approved and (
+            document is None or self._doc_hash(document) != stored["content_hash"])
+        cv = (CvAtsDocument(
+            name=document["name"], headline=document["headline"],
+            sections=[CvAtsSection(title=s["title"], paragraphs=s["paragraphs"])
+                      for s in document["sections"]])
+            if document else None)
+        return CvAtsPreview(
+            status=status, approved=approved,
+            approved_at=row.get("cv_ats_approved_at"), stale=stale,
+            message=message, cv=cv,
+            pdf_url="/api/v1/portfolios/current/cv-ats/pdf" if document else None,
+        )
+
+    def get_cv_ats_pdf(self, session_id: str) -> Response:
+        row = self._current_row(session_id)
+        document, status, _ = self._build_cv_ats(row, session_id)
+        if status != "ready" or document is None:
+            raise not_found("cv_ats", "current")
+        pdf = cv_ats.render_pdf(document)
+        return Response(
+            content=pdf, media_type="application/pdf",
+            headers={"Content-Disposition": 'inline; filename="cv-ats-borrador.pdf"'},
+        )
+
+    def approve_cv_ats(self, session_id: str) -> CvAtsPreview:
+        """Congela el CV ATS actual como aprobado y habilita su descarga pública."""
+        row = self._current_row(session_id)
+        document, status, message = self._build_cv_ats(row, session_id)
+        if status != "ready" or document is None:
+            raise ApiError(
+                422, "cv_ats_unavailable",
+                message or "No hay un CV ATS listo para aprobar.")
+        now = _now()
+        row["cv_ats_snapshot"] = json.dumps({
+            "version": 1,
+            "content_hash": self._doc_hash(document),
+            "approved_at": now,
+            "document": document,
+        }, ensure_ascii=False)
+        row["cv_ats_approved_at"] = now
+        row["cv_downloadable"] = 1
+        row["updated_at"] = now
+        self.store.save_portfolio(row)
+        return self.get_cv_ats(session_id)
 
     def register_pro_interest(self, session_id: str, req: ProInterestRequest) -> None:
         self.store.save_pro_interest_event({

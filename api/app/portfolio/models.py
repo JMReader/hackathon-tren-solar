@@ -89,6 +89,32 @@ class PublicPortfolio(BaseModel):
     published_at: str
 
 
+# --- CV en formato ATS (Issue #40) ---
+
+CvAtsStatus = Literal["no_cv", "unreadable", "ready"]
+
+
+class CvAtsSection(BaseModel):
+    title: str
+    paragraphs: list[str]
+
+
+class CvAtsDocument(BaseModel):
+    name: str
+    headline: str | None
+    sections: list[CvAtsSection]
+
+
+class CvAtsPreview(BaseModel):
+    status: CvAtsStatus
+    approved: bool
+    approved_at: str | None
+    stale: bool
+    message: str | None = None
+    cv: CvAtsDocument | None = None
+    pdf_url: str | None = None
+
+
 class ProInterestRequest(BaseModel):
     response: ProResponse
     trigger: ProTrigger | None = None

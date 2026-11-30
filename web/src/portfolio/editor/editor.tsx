@@ -14,6 +14,7 @@ import { findPalette, findTemplate, palettes, templates } from "../catalog"
 import { PortfolioView } from "../templates"
 import { paletteStyle } from "../theme"
 import type { Palette, PortfolioTemplate, PublicPortfolio } from "../types"
+import { CvAtsPanel } from "./cv-ats"
 import { ProDoor, type ProDoorRequest } from "./pro-door"
 import { TemplateThumbnail } from "./thumbnails"
 
@@ -163,6 +164,13 @@ export function PortfolioEditor({
   const [templateId, setTemplateId] = useState(portfolio.template_id)
   const [paletteId, setPaletteId] = useState(portfolio.palette.id)
   const [cvDownloadable, setCvDownloadable] = useState(portfolio.cv_url !== null)
+  const [prevCvUrl, setPrevCvUrl] = useState(portfolio.cv_url)
+  // Aprobar el CV ATS activa cv_downloadable en el backend: el switch lo refleja
+  // cuando vuelve el record (ajuste durante render, no efecto).
+  if (prevCvUrl !== portfolio.cv_url) {
+    setPrevCvUrl(portfolio.cv_url)
+    setCvDownloadable(portfolio.cv_url !== null)
+  }
   const [device, setDevice] = useState<Device>("desktop")
   const [proDoor, setProDoor] = useState<ProDoorRequest | null>(null)
   const [saving, setSaving] = useState(false)
@@ -274,6 +282,12 @@ export function PortfolioEditor({
           <h2 className="text-sm font-medium text-inverse">Con Pro</h2>
           <ProOptions tone="dark" {...picker} />
         </section>
+        {!isDemo && (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium text-inverse">CV en formato ATS</h2>
+            <CvAtsPanel tone="dark" />
+          </section>
+        )}
         <p className="mt-auto text-[13px] text-on-dark-muted">Nada se publica sin tu OK.</p>
       </aside>
 
@@ -318,6 +332,12 @@ export function PortfolioEditor({
                 <h2 className="text-sm font-medium text-ink">Con Pro</h2>
                 <ProOptions tone="light" {...picker} />
               </section>
+              {!isDemo && (
+                <section className="flex flex-col gap-3">
+                  <h2 className="text-sm font-medium text-ink">CV en formato ATS</h2>
+                  <CvAtsPanel tone="light" />
+                </section>
+              )}
             </div>
           </div>
 
