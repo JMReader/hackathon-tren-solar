@@ -634,3 +634,70 @@ def test_filter_keeps_paragraphs():
     body, removed = filter_unsupported("Primer párrafo.\n\nSegundo párrafo.", "primer párrafo segundo párrafo")
     assert body == "Primer párrafo.\n\nSegundo párrafo."
     assert removed == []
+
+
+# --- B9.2: la atribución se valida contra el hecho que respalda la oración ---
+
+def test_collective_fact_is_not_own_because_another_fact_is_first_person():
+    """Un logro colectivo no se vuelve propio porque otro hecho del mismo logro
+    esté en primera persona."""
+    from app.llm.grounding import filter_unsupported
+
+    sources = ["Yo diseñé las pantallas.",
+               "Con el equipo cableamos el tablero de la planta."]
+    body = ("Con el equipo cableamos el tablero de la planta. "
+            "Yo cableé el tablero de la planta.")
+    kept, removed = filter_unsupported(body, sources)
+    assert kept == "Con el equipo cableamos el tablero de la planta."
+    assert removed == ["Yo cableé el tablero de la planta."]
+    # Contra el corpus entero (criterio anterior) la oración pasaba.
+    assert filter_unsupported(body, " ".join(sources))[1] == []
+
+
+def test_solo_claim_needs_the_fact_that_declares_it():
+    from app.llm.grounding import sentence_rejection_reasons
+
+    sources = ["Con el equipo cableamos el tablero de la planta.",
+               "Me encargué del diseño de pantallas solo."]
+    reasons = sentence_rejection_reasons(
+        "Cableé el tablero de la planta solo.", sources)
+    assert reasons == ["trabajo en solitario no declarado en los hechos"]
+    # El "solo" del relato no alcanza para otro hecho; el contemplado es el suyo.
+    assert filter_unsupported(
+        "Me encargué del diseño de pantallas solo.", sources)[1] == []
+
+
+def test_first_person_survives_when_its_own_fact_is_first_person():
+    from app.llm.grounding import filter_unsupported
+
+    sources = ["Con el equipo cableamos el tablero de la planta.",
+               "Yo diseñé las pantallas del panel."]
+    kept, removed = filter_unsupported("Yo diseñé las pantallas del panel.",
+                                       sources)
+    assert kept == "Yo diseñé las pantallas del panel."
+    assert removed == []
+
+
+def test_draft_drops_collective_work_narrated_as_own(settings):
+    """Punta a punta: el borrador que se atribuye trabajo del equipo pierde esa
+    oración, aunque otro hecho aprobado del mismo logro esté en primera persona."""
+    transcript = ("Con el equipo cableamos el tablero de la planta. "
+                  "Yo diseñé las pantallas del panel.")
+    result = ExtractionResult(
+        facts=[
+            ExtractedFact(category="project",
+                          text="Con el equipo cableamos el tablero de la planta",
+                          source_quote="Con el equipo cableamos el tablero de la planta"),
+            ExtractedFact(category="role",
+                          text="Yo diseñé las pantallas del panel",
+                          source_quote="Yo diseñé las pantallas del panel"),
+        ],
+        open_questions=[])
+    body = ("Con el equipo cableamos el tablero de la planta. "
+            "Yo cableé el tablero de la planta.")
+    llm = ScriptedLLM(result, {"linkedin": body, "x": body})
+    client = _client(settings, llm)
+    auth = _ready_auth(client)
+    ach = approve(client, auth, create_text(client, auth, text=transcript))
+    drafts = _drafts(client, auth, ach)
+    assert [d["body"] for d in drafts] == ["Con el equipo cableamos el tablero de la planta."] * 2

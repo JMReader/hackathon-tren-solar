@@ -106,6 +106,21 @@ def test_jwt_nombre_de_google_va_a_display_name(supabase_client):
     assert resp.json()["profession"] is None
 
 
+def test_owner_sin_perfil_se_reprovisiona(supabase_client):
+    """Si la provisión murió entre sesión y perfil, el siguiente request lo crea
+    en vez de devolver 404 para siempre."""
+    store = supabase_client.app.state.services.sessions.store
+    session_id = f"usr_{USER_A}"
+    store.save_session(session_id, "2026-01-01T00:00:00+00:00",
+                       "2126-01-01T00:00:00+00:00")
+    assert store.get_profile(session_id) is None
+    token = make_token(user_metadata={"full_name": "Juan Coro"})
+    resp = supabase_client.get("/api/v1/session/profile", headers=bearer(token))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["session_id"] == session_id
+    assert resp.json()["display_name"] == "Juan Coro"
+
+
 @pytest.mark.parametrize(
     ("env", "expected"),
     [

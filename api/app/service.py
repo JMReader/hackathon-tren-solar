@@ -276,9 +276,9 @@ class CoreService:
             if found and found[0].onboarding_status == "complete":
                 voice = found[0].voice_context  # snapshot congelado del perfil
 
-        corpus = " ".join(
-            t for t in [f.text for f in a.facts]
-            + [f.source_quote or "" for f in a.facts] if t)
+        # Una fuente por hecho: la primera persona y el "solo" se validan contra
+        # el hecho que respalda cada oración, no contra el total de hechos.
+        sources = [f"{f.text} {f.source_quote or ''}".strip() for f in a.facts]
         # Primero se generan y validan todos; se guardan sólo si salieron todos,
         # así un 502 no deja borradores sueltos de una red.
         bodies: list[tuple[str, str, int]] = []
@@ -289,7 +289,7 @@ class CoreService:
                                       voice=voice, max_chars=max_chars)
             except LLMError as e:
                 raise ApiError(502, e.code, str(e), retryable=True) from e
-            body, dropped = filter_unsupported(body, corpus)
+            body, dropped = filter_unsupported(body, sources)
             if not body.strip():
                 raise ApiError(502, "llm_unsupported_draft",
                                "El borrador no tenía sustento en los hechos "
