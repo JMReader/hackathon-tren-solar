@@ -34,7 +34,7 @@ class Settings:
     db_path: Path
     media_dir: Path
     llm_provider: str = "auto"  # auto | fake | openai | gemini | groq | xai
-    stt_provider: str = "auto"  # auto | fake | whisper | elevenlabs
+    stt_provider: str = "auto"  # auto | fake | whisper | elevenlabs | gemini
     openai_api_key: str | None = None
     gemini_api_key: str | None = None
     groq_api_key: str | None = None

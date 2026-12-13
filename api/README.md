@@ -97,7 +97,7 @@ echo 'XAI_API_KEY="xai-..."' >> api/.env   # o OPENAI_API_KEY / GEMINI_API_KEY /
 | `OPENAI_API_KEY` | — | Chat JSON mode (`OPENAI_MODEL` `gpt-4o-mini`) y Whisper STT |
 | `GROQ_API_KEY` | — | `GROQ_MODEL` `llama-3.3-70b-versatile` |
 | `XAI_API_KEY` | — | `XAI_MODEL` `grok-4.7` (api.x.ai, OpenAI-compatible) |
-| `STT_PROVIDER` | `auto` | `whisper` (requiere `OPENAI_API_KEY`) o `fake` |
+| `STT_PROVIDER` | `auto` | `gemini` (usa `GEMINI_API_KEY` y `GEMINI_MODEL`), `elevenlabs`, `whisper` o `fake` |
 | `WHISPER_MODEL` | `whisper-1` | Modelo STT de OpenAI |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Orígenes del front permitidos (coma-separados) |
 | `SESSION_TTL_HOURS` | `24` | Expiración de sesión anónima |
