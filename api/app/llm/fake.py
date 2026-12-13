@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from ..models import (
+    DraftLength,
     ExtractedFact,
     ExtractedQuestion,
     ExtractionResult,
@@ -214,30 +215,35 @@ class FakeLLM:
         return {"lower": lower, "emoji": emoji, "hashtags": hashtags, "language": language}
 
     def draft(self, *, platform: Platform, facts: list[Fact],
-              voice: VoiceContext | None, max_chars: int) -> str:
+              voice: VoiceContext | None, max_chars: int,
+              length: DraftLength = "medium") -> str:
         style = self._style(voice, platform)
         en = style["language"].lower().startswith("en")
-        role = [f.text for f in facts if f.category == "role"]
-        rest = [f.text for f in facts if f.category != "role"]
+        # Priorizar el proyecto y el aporte propio antes de recortar detalles.
+        project = next((f for f in facts if f.category == "project"), None)
+        role = next((f for f in facts if f.category == "role"), None)
+        core = [f for f in (project, role) if f]
+        ordered = core + [f for f in facts if f not in core]
+        if length == "short":
+            ordered = ordered[:2 if platform == "linkedin" else 1]
+        elif length == "medium":
+            ordered = ordered[:4 if platform == "linkedin" else 2]
 
-        if platform == "linkedin":
-            para1 = ". ".join(rest) + ("." if rest else "")
-            para2 = ". ".join(role) + ("." if role else "")
+        pieces = [f.text.rstrip(".") + "." for f in ordered]
+        if platform == "linkedin" and length != "short":
+            if length == "medium":
+                pieces = [pieces[0], " ".join(pieces[1:])] if pieces else []
             if en:
-                para3 = "What's the first thing you look at when tackling a project like this?"
-            else:
-                para3 = "¿Qué es lo primero que miran cuando encaran un proyecto así?"
-            body = "\n\n".join(p for p in (para1, para2, para3) if p)
-            if style["emoji"]:
-                body = "✨ " + body
+                pieces.append("What's the first thing you look at when tackling a project like this?")
+            body = "\n\n".join(p for p in pieces if p)
         else:
-            pieces = rest + role
-            body = "; ".join(pieces) + ("." if pieces else "")
-            if style["emoji"]:
-                body = "✨ " + body
+            body = " ".join(pieces)
+
+        if style["emoji"]:
+            body = "✨ " + body
 
         if style["hashtags"]:
-            tags = self._hashtags(facts, en)
+            tags = self._hashtags(ordered, en)
             body = f"{body}\n\n{tags}" if platform == "linkedin" else f"{body} {tags}"
         if style["lower"]:
             body = _smart_lower(body)

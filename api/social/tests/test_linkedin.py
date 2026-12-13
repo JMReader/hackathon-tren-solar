@@ -204,3 +204,65 @@ def test_cannot_look_up_member_posts():
 
 def test_config_repr_hides_secret():
     assert "secret-xyz" not in repr(CONFIG)
+
+
+@pytest.mark.parametrize("fail_second", [False, True])
+def test_multi_image_keeps_order_or_aborts_entire_post(tmp_path, fail_second):
+    photo = tmp_path / "foto.png"
+    photo.write_bytes(b"image")
+    media = tuple(PublishableMedia(str(i), "image/png", str(photo), f"foto {i}") for i in range(4))
+    count = 0
+
+    def handler(request):
+        nonlocal count
+        if request.url.path == "/rest/images":
+            count += 1
+            return httpx2.Response(200, json={"value": {
+                "uploadUrl": f"https://upload.test/{count}", "image": f"urn:li:image:{count}",
+            }})
+        if request.url.host == "upload.test":
+            return httpx2.Response(500 if fail_second and count == 2 else 201)
+        assert json.loads(request.content)["content"] == {"multiImage": {"images": [
+            {"id": f"urn:li:image:{i+1}", "altText": f"foto {i}"} for i in range(4)
+        ]}}
+        return created()
+
+    linkedin, recorder = adapter(handler)
+    post = PublishableDraft("drf_1", 1, Platform.LINKEDIN, "Hola", media[0], media[1:])
+    result = linkedin.publish(CONNECTION, post)
+    assert result.kind == (OutcomeKind.REJECTED if fail_second else OutcomeKind.SUCCEEDED)
+    assert any(r.url.path == "/rest/posts" for r in recorder.requests) == (not fail_second)
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_video_finalizes_in_order_and_waits_before_post(tmp_path, available):
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"ABCDEFG")
+    urn = "urn:li:video:C1"
+
+    def handler(request):
+        if request.url.params.get("action") == "initializeUpload":
+            assert json.loads(request.content)["initializeUploadRequest"]["fileSizeBytes"] == 7
+            return httpx2.Response(200, json={"value": {
+                "video": urn, "uploadToken": "token", "uploadInstructions": [
+                    {"firstByte": 0, "lastByte": 3, "uploadUrl": "https://upload.test/part1"},
+                    {"firstByte": 4, "lastByte": 6, "uploadUrl": "https://upload.test/part2"},
+                ],
+            }})
+        if request.url.host == "upload.test":
+            assert request.content == (b"ABCD" if request.url.path == "/part1" else b"EFG")
+            return httpx2.Response(200, headers={"ETag": f'"{request.url.path}"'})
+        if request.url.params.get("action") == "finalizeUpload":
+            assert json.loads(request.content)["finalizeUploadRequest"] == {
+                "video": urn, "uploadToken": "token", "uploadedPartIds": ["/part1", "/part2"],
+            }
+            return httpx2.Response(200)
+        if request.method == "GET":
+            return httpx2.Response(200, json={"status": "AVAILABLE" if available else "PROCESSING_FAILED"})
+        assert json.loads(request.content)["content"] == {"media": {"id": urn}}
+        return created()
+
+    linkedin, recorder = adapter(handler)
+    result = linkedin.publish(CONNECTION, draft(PublishableMedia("m", "video/mp4", str(video))))
+    assert result.kind == (OutcomeKind.SUCCEEDED if available else OutcomeKind.REJECTED)
+    assert any(r.url.path == "/rest/posts" for r in recorder.requests) == available

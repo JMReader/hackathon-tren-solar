@@ -20,18 +20,38 @@ API en `http://localhost:8000/api/v1`. Integración con el front (#4): `../docs/
 ```bash
 POST /session                          # -> session_id (sin password)
 PATCH /session/profile                 # profession (oblig.), writing_sample>=20
-POST  /media                           # foto privada -> photo_id
+POST  /media                           # archivo privado -> photo_id
 PUT   /session/profile/photo           # asociar foto al perfil
 POST  /session/profile/sync-style      # importa posts si #5 habilita lectura
 POST  /session/cv                      # opcional (PDF; portfolio #6)
 POST  /session/profile/complete        # congela voice_context del autor
-POST  /achievements                    # text|mcp JSON o multipart audio+foto
+POST  /achievements                    # text|mcp JSON o multipart audio/texto + media_ids
 GET/PATCH /achievements/{id}           # revisión de hechos (409 si revision vieja)
 POST  /achievements/{id}/approve       # congela revisión
 POST  /achievements/{id}/drafts        # borradores LI/X (voice_context opcional:
                                        # si se omite usa el snapshot del perfil)
 GET/PATCH /drafts/{id}                 # edición independiente por red
 ```
+
+### Adjuntos de publicaciones
+
+Usá una lista ordenada `media_ids` en los logros y borradores. En multipart repetí el
+campo una vez por archivo. Podés combinar hasta cuatro fotos JPG o PNG, o adjuntar
+un MP4 de hasta 25 MiB. En un PATCH, omitir el campo conserva los adjuntos y
+`[]` los quita. `photo_id` sigue indicando la primera imagen y queda en `null` para
+video. El portfolio y la foto de perfil siguen usando una sola imagen.
+
+- Cada foto se sube con `POST /media` en el campo `file`.
+- Para video, enviá `{"size_bytes":12345}` a `POST /media/video/start`. Si devuelve
+  `upload_url`, hacé PUT del MP4 con `Content-Type: video/mp4` directamente a esa
+  URL, sin enviar credenciales de sesión. Después enviá el `photo_id` recibido
+  en JSON a `POST /media/video/complete`. Si no hay URL, subí el archivo a
+  `POST /media` como en el caso de las fotos.
+- `GET /media/{id}` requiere la sesión del dueño. Para videos en Supabase redirige
+  a una URL de lectura válida por cinco minutos.
+- Antes de desplegar en Postgres aplicá
+  `../supabase/migrations/20261213000000_post_media.sql`. SQLite actualiza su
+  esquema local al iniciar.
 
 ### Empresas (#9–#12, demo sintético)
 

@@ -216,7 +216,7 @@ paths:
     get:
       tags:
       - media
-      summary: Foto privada, sólo para la sesión dueña
+      summary: Adjunto privado, sólo para la sesión dueña
       responses:
         '200':
           description: Archivo de imagen
@@ -225,8 +225,59 @@ paths:
               schema:
                 type: string
                 format: binary
+            video/mp4:
+              schema: {type: string, format: binary}
+        '307':
+          description: Redirección temporal para leer un video privado
         '404':
           description: No existe o es de otra sesión
+  /media/video/start:
+    post:
+      tags: [media]
+      summary: Solicitar una carga privada de MP4
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [size_bytes]
+              properties:
+                size_bytes: {type: integer, minimum: 1, maximum: 26214400}
+      responses:
+        '200':
+          description: Enviar el MP4 por PUT a upload_url y confirmar con photo_id. Si la URL es nula usar POST /media.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  upload_url: {type: [string, 'null']}
+                  photo_id: {type: [string, 'null']}
+  /media/video/complete:
+    post:
+      tags: [media]
+      summary: Validar el video subido y registrar el adjunto
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_id]
+              properties:
+                photo_id: {type: string}
+      responses:
+        '201':
+          description: MP4 verificado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAsset'
   /media:
     post:
       tags:
@@ -1529,6 +1580,12 @@ components:
       - input_type
       - text
       properties:
+        media_ids:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string}
+          description: Hasta cuatro fotos en orden o un único MP4. Repetir el campo en multipart.
         input_type:
           type: string
           enum:
@@ -1552,6 +1609,12 @@ components:
     CreateAchievementMultipartRequest:
       type: object
       properties:
+        media_ids:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string}
+          description: Hasta cuatro fotos en orden o un único MP4. Repetir el campo en multipart.
         input_type:
           type: string
           enum:
@@ -1611,6 +1674,12 @@ components:
       - suggested_title
       - occurred_on
       properties:
+        media_ids:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string}
+          description: Hasta cuatro fotos en orden o un único MP4. Repetir el campo en multipart.
         id:
           type: string
         input_type:
@@ -1658,6 +1727,12 @@ components:
       - revision
       - facts
       properties:
+        media_ids:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string}
+          description: Hasta cuatro fotos en orden o un único MP4. Repetir el campo en multipart.
         revision:
           type: integer
           minimum: 1
@@ -1720,6 +1795,10 @@ components:
       required:
       - achievement_revision
       properties:
+        length:
+          type: string
+          enum: [short, medium, long]
+          description: Extensión del borrador inicial. La edición mantiene el máximo de la red.
         achievement_revision:
           type: integer
           minimum: 1
@@ -1749,6 +1828,12 @@ components:
       - char_count
       - max_chars
       properties:
+        media_ids:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string}
+          description: Hasta cuatro fotos en orden o un único MP4. Repetir el campo en multipart.
         id:
           type: string
         achievement_id:
@@ -1797,6 +1882,12 @@ components:
       - revision
       - body
       properties:
+        media_ids:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string}
+          description: Hasta cuatro fotos en orden o un único MP4. Repetir el campo en multipart.
         revision:
           type: integer
           minimum: 1
@@ -1835,6 +1926,11 @@ components:
       - platform
       - body
       properties:
+        extra_media:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/PublishableMedia'
         draft_id:
           type: string
         draft_revision:

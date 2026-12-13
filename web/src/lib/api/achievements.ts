@@ -6,7 +6,7 @@ import { toast } from "@/components/ui/toast"
 import { achievementsIndex, type AchievementEntry } from "@/lib/achievements-index"
 import { addCurrentPortfolioItem, fetchCurrentPortfolio, updatePortfolio } from "@/portfolio/portfolio-api"
 import { ApiRequestError, apiFetch } from "./client"
-import type { Achievement, ApiError, AssistedShare, Draft, Fact, GenerateDraftsResponse, Platform, Publication } from "./types"
+import type { Achievement, ApiError, AssistedShare, Draft, DraftLength, MediaAsset, Fact, GenerateDraftsResponse, Platform, Publication } from "./types"
 
 const achievementKey = (id: string) => ["achievement", id] as const
 /** Same key the portfolio editor uses, so both read one list. */
@@ -143,17 +143,36 @@ export function useAddToPortfolio(achievementId: string, sessionId: string | und
   })
 }
 
+async function uploadAttachment(file: File) {
+  if (file.type === "video/mp4") {
+    const start = await apiFetch<{ upload_url: string | null; photo_id: string | null }>("/media/video/start", {
+      method: "POST", json: { size_bytes: file.size },
+    })
+    if (start.upload_url) {
+      const response = await fetch(start.upload_url, {
+        method: "PUT", body: file, credentials: "omit", headers: { "Content-Type": file.type },
+      })
+      if (!response.ok) throw new ApiRequestError(response.status, { error: { message: "No pudimos subir el video. Volvé a intentarlo." } })
+      return apiFetch<MediaAsset>("/media/video/complete", { method: "POST", json: { photo_id: start.photo_id } })
+    }
+  }
+  const formData = new FormData()
+  formData.append("file", file)
+  return apiFetch<MediaAsset>("/media", { method: "POST", formData })
+}
+
 export type CreateAchievementInput =
-  | { kind: "audio"; audio: Blob; photo: File }
-  | { kind: "text"; text: string; photo: File }
+  | { kind: "audio"; audio: Blob; files: File[] }
+  | { kind: "text"; text: string; files: File[] }
 
 export function useCreateAchievement(sessionId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: CreateAchievementInput) => {
+    mutationFn: async (input: CreateAchievementInput) => {
       const form = new FormData()
       form.append("input_type", input.kind)
-      form.append("photo", input.photo, input.photo.name)
+      const assets = await Promise.all(input.files.map(uploadAttachment))
+      for (const asset of assets) form.append("media_ids", asset.photo_id)
       if (input.kind === "audio") {
         const ext = input.audio.type.includes("mp4") ? "m4a" : input.audio.type.includes("ogg") ? "ogg" : "webm"
         form.append("audio", input.audio, `logro.${ext}`)
@@ -192,7 +211,7 @@ export function useApproveAndDraft(id: string, sessionId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
     scope: { id: `achievement-${id}` },
-    mutationFn: async () => {
+    mutationFn: async (length: DraftLength) => {
       const current = queryClient.getQueryData<Achievement>(achievementKey(id))
       const approved = await apiFetch<Achievement>(`/achievements/${id}/approve`, {
         method: "POST",
@@ -201,7 +220,7 @@ export function useApproveAndDraft(id: string, sessionId: string | undefined) {
       queryClient.setQueryData(achievementKey(id), approved)
       return apiFetch<GenerateDraftsResponse>(`/achievements/${id}/drafts`, {
         method: "POST",
-        json: { achievement_revision: approved.revision, platforms: ["linkedin", "x"] },
+        json: { achievement_revision: approved.revision, length, platforms: ["linkedin", "x"] },
       })
     },
     onSuccess: ({ drafts }) => {

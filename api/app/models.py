@@ -4,6 +4,7 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
+DraftLength = Literal["short", "medium", "long"]
 Platform = Literal["linkedin", "x"]
 InputType = Literal["text", "audio", "mcp"]
 AchievementStatus = Literal["processing", "needs_review", "approved", "failed"]
@@ -31,6 +32,19 @@ class MediaAsset(BaseModel):
     size_bytes: int | None = None
 
 
+class StartVideoUpload(BaseModel):
+    size_bytes: int = Field(gt=0)
+
+
+class VideoUpload(BaseModel):
+    upload_url: str | None = None
+    photo_id: str | None = None
+
+
+class CompleteVideoUpload(BaseModel):
+    photo_id: str = Field(pattern=r"^med_[0-9a-f]{32}$")
+
+
 class Fact(BaseModel):
     id: str
     category: FactCategory | None = None
@@ -51,6 +65,7 @@ class Achievement(BaseModel):
     status: AchievementStatus
     revision: int = Field(ge=1)
     photo_id: str | None = None
+    media_ids: list[str] = Field(default_factory=list)
     transcript: str
     facts: list[Fact]
     open_questions: list[OpenQuestion]
@@ -88,6 +103,7 @@ class Draft(BaseModel):
     revision: int = Field(ge=1)
     status: DraftStatus
     photo_id: str | None = None
+    media_ids: list[str] = Field(default_factory=list)
     body: str
     char_count: int
     max_chars: int
@@ -109,6 +125,7 @@ class PublishableDraft(TypedDict):
     platform: Platform
     body: str
     media: PublishableMedia | None
+    extra_media: list[PublishableMedia]
 
 
 # --- Requests / responses ---
@@ -118,12 +135,14 @@ class CreateAchievementTextRequest(BaseModel):
     input_type: Literal["text", "mcp"] = "text"
     text: str = Field(min_length=10)
     photo_id: str | None = None
+    media_ids: list[str] | None = None
     source_metadata: dict | None = None
 
 
 class UpdateAchievementRequest(BaseModel):
     revision: int = Field(ge=1)
     photo_id: str | None = None
+    media_ids: list[str] | None = None
     facts: list[Fact]
 
 
@@ -133,6 +152,7 @@ class ApproveAchievementRequest(BaseModel):
 
 
 class GenerateDraftsRequest(BaseModel):
+    length: DraftLength | None = None
     achievement_revision: int = Field(ge=1)
     platforms: list[Platform] = ["linkedin", "x"]
     voice_context: VoiceContext | None = None
@@ -148,6 +168,7 @@ class UpdateDraftRequest(BaseModel):
     revision: int = Field(ge=1)
     body: str = Field(min_length=1)
     photo_id: str | None = None
+    media_ids: list[str] | None = None
 
 
 # --- Sesión anónima y onboarding de autor (decisión 2026-11-22) ---

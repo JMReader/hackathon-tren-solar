@@ -321,3 +321,61 @@ def test_store_keeps_fresh_connection_and_survives_refresh_failure():
 
     store, _ = refreshing(FakeRefresher(OAuthError("invalid_grant")), NOW - timedelta(minutes=1))
     assert store.get(OWNER, Platform.X).access_token == "tok-1"
+
+
+@pytest.mark.parametrize("fail_second", [False, True])
+def test_four_photos_or_abort_before_tweet(tmp_path, fail_second):
+    photo = tmp_path / "foto.png"
+    photo.write_bytes(b"image")
+    media = tuple(PublishableMedia(str(i), "image/png", str(photo)) for i in range(4))
+    count = 0
+
+    def handler(request):
+        nonlocal count
+        if request.url.path == "/2/media/upload":
+            count += 1
+            if fail_second and count == 2:
+                return httpx2.Response(500)
+            return httpx2.Response(200, json={"data": {"id": str(count)}})
+        assert json.loads(request.content)["media"]["media_ids"] == ["1", "2", "3", "4"]
+        return created()
+
+    x, recorder = adapter(handler)
+    result = x.publish(CONNECTION, PublishableDraft("d", 1, Platform.X, "Hola", media[0], media[1:]))
+    assert result.kind == (OutcomeKind.REJECTED if fail_second else OutcomeKind.SUCCEEDED)
+    assert any(r.url.path == "/2/tweets" for r in recorder.requests) == (not fail_second)
+
+
+@pytest.mark.parametrize("ready", [False, True])
+def test_video_chunked_upload_before_tweet(tmp_path, monkeypatch, ready):
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"A" * (4 * 1024 * 1024) + b"last")
+    monkeypatch.setattr("social.x.time.sleep", lambda _: None)
+    segments = 0
+
+    def handler(request):
+        nonlocal segments
+        if request.url.path.endswith("/initialize"):
+            assert json.loads(request.content) == {
+                "media_category": "tweet_video", "media_type": "video/mp4", "total_bytes": video.stat().st_size,
+            }
+            return httpx2.Response(200, json={"data": {"id": "789"}})
+        if request.url.path.endswith("/789/append"):
+            assert f'name="segment_index"\r\n\r\n{segments}\r\n'.encode() in request.content
+            assert (b"last" in request.content) == (segments == 1)
+            segments += 1
+            return httpx2.Response(204)
+        if request.url.path.endswith("/789/finalize"):
+            assert segments == 2
+            return httpx2.Response(200, json={"data": {"processing_info": {"state": "pending"}}})
+        if request.method == "GET":
+            assert request.url.params["media_id"] == "789"
+            status = "succeeded" if ready else "failed"
+            return httpx2.Response(200, json={"data": {"processing_info": {"state": status}}})
+        assert json.loads(request.content)["media"]["media_ids"] == ["789"]
+        return created()
+
+    x, recorder = adapter(handler)
+    result = x.publish(CONNECTION, draft(media=PublishableMedia("m", "video/mp4", str(video))))
+    assert result.kind == (OutcomeKind.SUCCEEDED if ready else OutcomeKind.REJECTED)
+    assert any(r.url.path == "/2/tweets" for r in recorder.requests) == ready

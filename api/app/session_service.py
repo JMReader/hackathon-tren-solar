@@ -262,9 +262,9 @@ class SessionService:
                           req: SetAuthorProfilePhotoRequest) -> AuthorProfile:
         profile, sample_posts = self._load(session_id)
         self._check_revision(profile, req.revision)
-        owner = self.store.media_session(req.photo_id)
-        if owner is None or owner != session_id:
-            raise not_found("media", req.photo_id)
+        asset = self.media.resolve_asset(req.photo_id, session_id)
+        if not asset.mime_type.startswith("image/"):
+            raise bad_request("Usá una imagen para tu perfil.", code="unsupported_media_type")
         profile.photo_id = req.photo_id
         self._touch(profile)
         return self._save(profile, sample_posts)

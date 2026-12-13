@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -110,16 +111,25 @@ class LinkedInAdapter:
             "isReshareDisabledByAuthor": False,
         }
         if draft.media:
+            video = draft.media.mime_type == "video/mp4"
             try:
-                image = self._upload_image(connection, author, draft.media)
-            except (httpx2.HTTPError, OSError, KeyError, ValueError):
+                if video:
+                    video_id = self._upload_video(connection, author, draft.media)
+                    body["content"] = {"media": {"id": video_id}}
+                else:
+                    images = []
+                    for item in draft.attachments:
+                        image = {"id": self._upload_image(connection, author, item)}
+                        if item.alt_text:
+                            image["altText"] = item.alt_text
+                        images.append(image)
+                    body["content"] = {"media": images[0]} if len(images) == 1 else {"multiImage": {"images": images}}
+            except (httpx2.HTTPError, OSError, KeyError, ValueError, TypeError):
                 return ProviderOutcome.rejected(
-                    "IMAGE_UPLOAD_FAILED",
-                    "No pudimos subir la foto a LinkedIn. No se publicó nada; podés reintentar.",
+                    "VIDEO_UPLOAD_FAILED" if video else "IMAGE_UPLOAD_FAILED",
+                    "No pudimos subir los adjuntos a LinkedIn. No se publicó nada. Podés reintentar.",
                     True,
                 )
-            media = {"id": image, "altText": draft.media.alt_text} if draft.media.alt_text else {"id": image}
-            body["content"] = {"media": media}
 
         try:
             response = self._http.post(f"{API_URL}/rest/posts", json=body, headers=self._headers(connection))
@@ -166,6 +176,53 @@ class LinkedInAdapter:
         )
         upload.raise_for_status()
         return value["image"]
+
+    def _upload_video(self, connection: Connection, author: str, media: PublishableMedia) -> str:
+        url = f"{API_URL}/rest/videos"
+        headers = self._headers(connection)
+        path = Path(media.local_path)
+        size = path.stat().st_size
+        init = self._http.post(
+            url, params={"action": "initializeUpload"}, headers=headers,
+            json={"initializeUploadRequest": {
+                "owner": author, "fileSizeBytes": size, "uploadCaptions": False, "uploadThumbnail": False,
+            }},
+        )
+        init.raise_for_status()
+        value = init.json()["value"]
+        video = value["video"]
+        part_ids = []
+        with path.open("rb") as source:
+            for part in value["uploadInstructions"]:
+                end = part["lastByte"] + 1
+                if source.tell() != part["firstByte"] or end <= source.tell():
+                    raise ValueError("Rango inválido de LinkedIn")
+                upload = self._http.put(
+                    part["uploadUrl"], content=source.read(end - source.tell()),
+                    headers={"Content-Type": "application/octet-stream"},
+                )
+                upload.raise_for_status()
+                part_ids.append(upload.headers["etag"].strip('"'))
+            if source.tell() != size:
+                raise ValueError("Video incompleto")
+        final = self._http.post(
+            url, params={"action": "finalizeUpload"}, headers=headers,
+            json={"finalizeUploadRequest": {
+                "video": video, "uploadToken": value.get("uploadToken", ""), "uploadedPartIds": part_ids,
+            }},
+        )
+        final.raise_for_status()
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            check = self._http.get(f"{url}/{quote(video, safe='')}", headers=headers)
+            check.raise_for_status()
+            status = check.json()["status"]
+            if status == "AVAILABLE":
+                return video
+            if status not in ("WAITING_UPLOAD", "PROCESSING"):
+                break
+            time.sleep(2)
+        raise ValueError("LinkedIn no confirmó el procesamiento del video")
 
     def _headers(self, connection: Connection) -> dict[str, str]:
         return {

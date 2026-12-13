@@ -19,8 +19,8 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { achievementsIndex } from "@/lib/achievements-index"
 import { useAchievement, useAchievementEntries, useApproveAndDraft, useDeleteAchievement, useDraftIds, useUpdateFacts } from "@/lib/api/achievements"
-import type { Achievement, Fact, OpenQuestion } from "@/lib/api/types"
-import { usePhotoUrl } from "@/lib/use-photo-url"
+import type { Achievement, DraftLength, Fact, OpenQuestion } from "@/lib/api/types"
+import { PostMedia } from "./post-media"
 import { cn } from "@/lib/utils"
 import { CATEGORY_LABEL, PageSkeleton, StatusBadge, useAppSession } from "./common"
 import { AppPage, CreateSteps, PageTitle } from "./shell"
@@ -151,7 +151,7 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
   const entry = useAchievementEntries(sessionId).find((e) => e.id === achievement.id)
   const dismissed = new Set(entry?.dismissedQuestions ?? [])
   const questions = achievement.open_questions.filter((q) => !dismissed.has(q.id))
-  const photo = usePhotoUrl(achievement.photo_id)
+  const [length, setLength] = useState<DraftLength>("medium")
   const drafts = useDraftIds(achievement.id, sessionId)
   const remove = useDeleteAchievement(achievement.id, sessionId)
   const busy = update.isPending || approve.isPending
@@ -259,16 +259,26 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
             <p className="text-[13px] font-medium text-ink">{achievement.input_type === "audio" ? "Lo que dijiste" : "Lo que escribiste"}</p>
             <p className="text-[13px] leading-relaxed text-ink-muted">“{achievement.transcript}”</p>
           </Card>
-          {photo && (
-            <Card className="flex-row items-center gap-3 p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-              <img src={photo} alt="Foto del proyecto" className="size-14 rounded-xl object-cover" />
-              <span>
-                <span className="block text-[13px] font-medium text-ink">Foto del proyecto</span>
-                <span className="block text-xs text-ink-muted">Va en los dos posts</span>
-              </span>
-            </Card>
-          )}
+          <PostMedia post={achievement} />
+          <fieldset disabled={busy} className="space-y-2">
+            <legend className="text-sm font-medium">Extensión de los posts</legend>
+            <div className="flex gap-1 rounded-full bg-fill-soft p-1">
+              {(["short", "medium", "long"] as const).map((value) => (
+                <label key={value} className={cn("flex-1 cursor-pointer rounded-full px-2 py-2 text-center text-sm focus-within:ring-2 focus-within:ring-accent-strong", length === value && "bg-night text-white")}>
+                  <input type="radio" name="length" className="sr-only" checked={length === value} onChange={() => setLength(value)} />
+                  {{ short: "Corta", medium: "Media", long: "Larga" }[value]}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Hasta {{ short: 500, medium: 1200, long: 3000 }[length]} caracteres en LinkedIn y {{ short: 140, medium: 220, long: 280 }[length]} en X. Ajustamos el texto a los hechos que aprobás.
+            </p>
+            {achievement.status === "approved" && drafts.ids && (
+              <Button variant="outline" disabled={busy} onClick={async () => {
+                if (await approve.mutateAsync(length).catch(() => null)) router.push(`/app/crear/${achievement.id}/publicar`)
+              }}>{approve.isPending ? "Armando…" : "Crear nuevas versiones"}</Button>
+            )}
+          </fieldset>
         </aside>
       </div>
 
@@ -285,7 +295,7 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
         </p>
         <div className="flex items-center gap-2">
           <Link href="/app/crear" className={cn(buttonStyles({ variant: "ghost" }), "max-sm:px-3")}>
-            <ChevronLeft aria-hidden /> Nuevo logro
+            <ChevronLeft aria-hidden /> <span className="max-sm:sr-only">Nuevo logro</span>
           </Link>
           <AlertDialog>
             <AlertDialogTrigger className={cn(buttonStyles({ variant: "ghost" }), "text-danger max-sm:px-3")} disabled={busy || remove.isPending}>
@@ -316,14 +326,14 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
           ) : (
             <Button
               size="lg"
-              className="ml-auto"
+              className="ml-auto max-sm:px-3"
               disabled={achievement.facts.length === 0 || busy}
               onClick={async () => {
-                const done = await approve.mutateAsync().catch(() => null)
+                const done = await approve.mutateAsync(length).catch(() => null)
                 if (done) router.push(`/app/crear/${achievement.id}/publicar`)
               }}
             >
-              {approve.isPending ? "Armando tus posts…" : "Aprobar y armar posts"}
+              {approve.isPending ? "Armando…" : <><span className="sm:hidden">Armar posts</span><span className="max-sm:hidden">Aprobar y armar posts</span></>}
               {!approve.isPending && <ArrowRight aria-hidden />}
             </Button>
           )}

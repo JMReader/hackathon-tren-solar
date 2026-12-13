@@ -596,11 +596,15 @@ function AvatarUploader({
   async function onFile(file: File) {
     setError(undefined)
     const previous = preview
-    const dataUrl = await fileToPreviewDataUrl(file).catch(() => null)
-    if (dataUrl) setPreview(dataUrl)
     onUploadingChange(true)
     try {
-      const updated = await upload.mutateAsync(file)
+      const dataUrl = await fileToPreviewDataUrl(file, 1024)
+      setPreview(dataUrl)
+      // Las fotos de cámara pueden superar el tamaño de una petición a Vercel.
+      const image = file.size > 4 * 1024 * 1024
+        ? new File([await (await fetch(dataUrl)).blob()], "perfil.jpg", { type: "image/jpeg" })
+        : file
+      const updated = await upload.mutateAsync(image)
       if (dataUrl && updated.photo_id) savePhotoPreview(updated.photo_id, dataUrl)
     } catch {
       setPreview(previous)

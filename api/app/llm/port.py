@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ..models import ExtractionResult, Fact, Platform, VoiceContext
+from ..models import DraftLength, ExtractionResult, Fact, Platform, VoiceContext
 
 
 class LLMError(Exception):
@@ -20,6 +20,7 @@ class LLMPort(Protocol):
         ...
 
     def draft(self, *, platform: Platform, facts: list[Fact],
-              voice: VoiceContext | None, max_chars: int) -> str:
+              voice: VoiceContext | None, max_chars: int,
+              length: DraftLength = "medium") -> str:
         """Redacta el cuerpo del borrador usando sólo `facts`; `voice` es sólo estilo (R2)."""
         ...

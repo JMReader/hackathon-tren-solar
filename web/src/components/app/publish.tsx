@@ -1,6 +1,6 @@
 "use client"
 
-import { Check, ChevronLeft, Download, ExternalLink, LayoutTemplate, Mic, Pencil, Send, UserRound } from "lucide-react"
+import { Check, ChevronLeft, ExternalLink, LayoutTemplate, Mic, Pencil, Send, UserRound } from "lucide-react"
 import Link from "next/link"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -42,6 +42,7 @@ import {
 } from "@/lib/api/achievements"
 import { useConnectSocial, useSocialConnection } from "@/lib/api/hooks"
 import type { Achievement, AuthorProfile, Draft, Platform } from "@/lib/api/types"
+import { PostMedia } from "./post-media"
 import { usePhotoUrl } from "@/lib/use-photo-url"
 import { useIsClient } from "@/lib/use-is-client"
 import { cn } from "@/lib/utils"
@@ -152,8 +153,8 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
           <p className="text-[13px] leading-relaxed text-ink-muted">
             {connection.data?.account_handle ? `Conectado como ${connection.data.account_handle}. ` : ""}
             {draft.photo_id && !connection.data?.can_publish_image
-              ? `${net.name} puede rechazar la foto desde acá; si pasa, abrí el post asistido abajo.`
-              : "Sale con el texto y la foto tal como están arriba."}
+              ? `${net.name} puede rechazar las imágenes. Si pasa, abrí el post asistido abajo.`
+              : "Sale con el texto y los adjuntos tal como están arriba."}
           </p>
           <div>
             <Button size="lg" disabled={editing || inFlight || uncertain} onClick={onPublish}>
@@ -195,7 +196,7 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
           rel="noreferrer"
           className="inline-flex min-h-11 items-center gap-1.5 self-start text-xs font-medium text-ink-muted hover:text-ink hover:underline"
         >
-          Abrir {net.name} con el texto listo <ExternalLink aria-hidden className="size-3" />
+          Abrir {net.name}{draft.media_ids?.length || draft.photo_id ? " y adjuntar los archivos ahí" : " con el texto listo"} <ExternalLink aria-hidden className="size-3" />
         </a>
       )}
     </div>
@@ -289,7 +290,7 @@ function PublishAll({
       )}
       <p className="text-[13px] leading-relaxed text-ink-muted">
         Cada red confirma por su lado: si una falla, la otra no se traba. Si alguna no está conectada o no permite
-        publicar desde la app, abajo podés copiar el texto y descargar la foto.
+        publicar desde la app, abajo podés copiar el texto y descargar los adjuntos.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {ctaLabel && (
@@ -306,7 +307,7 @@ function PublishAll({
                 {pending.length > 1 ? "¿Publicar en LinkedIn y X?" : `¿Publicar en ${pending[0].net.name}?`}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                Sale con el texto y la foto tal como están. Si una red falla, la otra no se traba: abajo ves el
+                Sale con el texto y los adjuntos tal como están. Si una red falla, la otra no se traba: abajo ves el
                 estado de cada una con reintentar o copiar.
               </AlertDialogDescription>
               <div className="mt-5 flex justify-end gap-2">
@@ -344,7 +345,6 @@ function DraftCard({
   publish,
   onEditingChange,
   profile,
-  photo,
   avatar,
   className,
 }: {
@@ -352,7 +352,6 @@ function DraftCard({
   publish: PublishMutation
   onEditingChange?: (editing: boolean) => void
   profile?: AuthorProfile
-  photo: string | null
   avatar: string | null
   className?: string
 }) {
@@ -439,10 +438,7 @@ function DraftCard({
         <p className="text-[15px] leading-relaxed whitespace-pre-line text-ink">{draft.body}</p>
       )}
 
-      {photo && (
-        // eslint-disable-next-line @next/next/no-img-element -- local preview
-        <img src={photo} alt="Foto del proyecto" className="max-h-48 w-full rounded-2xl object-cover sm:max-h-64" />
-      )}
+      <PostMedia post={draft} download />
 
       <PublishPanel draft={draft} publish={publish} editing={editing} />
 
@@ -455,11 +451,6 @@ function DraftCard({
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <Pencil aria-hidden /> Editar
             </Button>
-          )}
-          {photo && (
-            <a href={photo} download={`foto-${draft.platform}.jpg`} className={buttonStyles({ variant: "outline", size: "sm" })}>
-              <Download aria-hidden /> Foto
-            </a>
           )}
           <CopyButton
             value={draft.body}
@@ -475,7 +466,7 @@ function DraftCard({
   )
 }
 
-function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>>; profile?: AuthorProfile; photo: string | null }) {
+function Drafts({ ids, profile }: { ids: Partial<Record<Platform, string>>; profile?: AuthorProfile }) {
   const { sessionId } = useAppSession()
   const linkedin = useDraft(ids.linkedin, sessionId)
   const x = useDraft(ids.x, sessionId)
@@ -519,7 +510,6 @@ function Drafts({ ids, profile, photo }: { ids: Partial<Record<Platform, string>
               publish={publish[platform]}
               onEditingChange={(value) => setEditing((prev) => (prev[platform] === value ? prev : { ...prev, [platform]: value }))}
               profile={profile}
-              photo={photo}
               avatar={avatar}
               className={hidden || undefined}
             />
@@ -664,7 +654,6 @@ export function PublishAchievement() {
   const drafts = useDraftIds(id, sessionId)
   const generate = useApproveAndDraft(id, sessionId)
   const portfolio = useStoredPortfolio(sessionId)
-  const photo = usePhotoUrl(achievement.data?.photo_id)
   useSocialReturn()
 
   return (
@@ -688,7 +677,7 @@ export function PublishAchievement() {
           <PageSkeleton />
         </div>
       ) : drafts.ids ? (
-        <Drafts ids={drafts.ids} profile={profile} photo={photo} />
+        <Drafts ids={drafts.ids} profile={profile} />
       ) : achievement.data.status !== "approved" ? (
         <Card variant="muted" className="mt-8 items-start gap-3 p-5">
           <p className="text-sm text-ink">Primero revisá y aprobá los hechos.</p>
@@ -699,7 +688,7 @@ export function PublishAchievement() {
       ) : (
         <Card variant="muted" className="mt-8 items-start gap-3 p-5">
           <p className="text-sm text-ink">Este logro está aprobado pero todavía no tiene posts en este navegador.</p>
-          <Button variant="dark" size="sm" disabled={generate.isPending} onClick={() => void generate.mutateAsync().catch(() => null)}>
+          <Button variant="dark" size="sm" disabled={generate.isPending} onClick={() => void generate.mutateAsync("medium").catch(() => null)}>
             {generate.isPending ? "Armando…" : "Armar posts"}
           </Button>
         </Card>
