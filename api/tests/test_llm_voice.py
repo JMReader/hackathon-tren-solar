@@ -151,7 +151,8 @@ def test_provider_http_error_is_retryable(monkeypatch):
 
 def test_gemini_provider_extract(monkeypatch):
     def fake_post(url, **kw):
-        assert "key=gk" in (kw.get("params") or {}).get("key", "") or True
+        assert kw["headers"]["x-goog-api-key"] == "gk"
+        assert "params" not in kw
         return httpx.Response(200, json={
             "candidates": [{"content": {"parts": [{"text": json.dumps({
                 "facts": [{"category": "project", "text": "hicimos app",
