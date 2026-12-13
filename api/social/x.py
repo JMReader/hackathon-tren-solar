@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import re
+import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -165,10 +166,14 @@ class XAdapter:
             )
         body: dict[str, object] = {"text": draft.body}
         if draft.media:
-            media_id = self._upload_image(connection, draft.media)
-            if isinstance(media_id, ProviderOutcome):
-                return media_id
-            body["media"] = {"media_ids": [media_id]}
+            ids = []
+            for item in draft.attachments:
+                upload = self._upload_video if item.mime_type == "video/mp4" else self._upload_image
+                media_id = upload(connection, item)
+                if isinstance(media_id, ProviderOutcome):
+                    return media_id
+                ids.append(media_id)
+            body["media"] = {"media_ids": ids}
 
         try:
             response = self._http.post(f"{API_URL}/2/tweets", json=body, headers=_bearer(connection))
@@ -220,6 +225,48 @@ class XAdapter:
             except httpx2.HTTPError:
                 pass
         return media_id
+
+    def _upload_video(self, connection: Connection, media: PublishableMedia) -> str | ProviderOutcome:
+        url = f"{API_URL}/2/media/upload"
+        headers = _bearer(connection)
+        failure = ProviderOutcome.rejected(
+            "VIDEO_UPLOAD_FAILED", "X no confirmó la carga del video. No se publicó nada. Podés reintentar.", True,
+        )
+        try:
+            path = Path(media.local_path)
+            init = self._http.post(
+                f"{url}/initialize", headers=headers,
+                json={"media_category": "tweet_video", "media_type": "video/mp4", "total_bytes": path.stat().st_size},
+            )
+            init.raise_for_status()
+            media_id = init.json()["data"]["id"]
+            with path.open("rb") as source:
+                index = 0
+                while chunk := source.read(4 * 1024 * 1024):
+                    append = self._http.post(
+                        f"{url}/{media_id}/append", headers=headers, data={"segment_index": str(index)},
+                        files={"media": (path.name, chunk, media.mime_type)},
+                    )
+                    append.raise_for_status()
+                    index += 1
+            final = self._http.post(f"{url}/{media_id}/finalize", headers=headers)
+            final.raise_for_status()
+            info = final.json()["data"].get("processing_info")
+            deadline = time.monotonic() + 45
+            while info and info["state"] != "succeeded":
+                wait = max(1, int(info.get("check_after_secs", 2)))
+                if info["state"] not in ("pending", "in_progress") or time.monotonic() + wait > deadline:
+                    return failure
+                time.sleep(wait)
+                check = self._http.get(url, headers=headers, params={"command": "STATUS", "media_id": media_id})
+                check.raise_for_status()
+                info = check.json()["data"]["processing_info"]
+            return media_id
+        except httpx2.HTTPStatusError as exc:
+            result = _rejection(exc.response)
+            return result if result.kind is OutcomeKind.REJECTED else failure
+        except (httpx2.HTTPError, OSError, KeyError, ValueError, TypeError):
+            return failure
 
     def _token(self, data: dict[str, str]) -> dict:
         try:

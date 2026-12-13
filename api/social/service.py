@@ -131,7 +131,7 @@ class SocialService:
         return RecentPosts(ReadStatus.SUCCEEDED, posts=tuple(posts))
 
     def assisted_share(self, owner_id: str, draft_id: str) -> AssistedShare:
-        draft = self._drafts.get(owner_id, draft_id)
+        draft = self._drafts.get(owner_id, draft_id, include_files=False)
         if draft is None:
             raise NotFound("DRAFT_NOT_FOUND", "No encontramos ese borrador.")
         support = assisted.support(draft.platform)
@@ -140,7 +140,8 @@ class SocialService:
             draft_revision=draft.draft_revision,
             platform=draft.platform,
             text=draft.body,
-            photo_id=draft.media.photo_id if draft.media else None,
+            photo_id=draft.media.photo_id if draft.media and draft.media.mime_type.startswith("image/") else None,
+            media_ids=[item.photo_id for item in draft.attachments],
             composer_url=assisted.composer_url(draft.platform, draft.body),
             official=support.official,
             attaches_photo=support.attaches_photo,
@@ -148,7 +149,7 @@ class SocialService:
         )
 
     def list_draft_publications(self, owner_id: str, draft_id: str) -> list[Publication]:
-        draft = self._drafts.get(owner_id, draft_id)
+        draft = self._drafts.get(owner_id, draft_id, include_files=False)
         if draft is None:
             raise NotFound("DRAFT_NOT_FOUND", "No encontramos ese borrador.")
         records = self._publications.list_for_draft(owner_id, draft_id)
@@ -171,7 +172,7 @@ class SocialService:
     ) -> tuple[Publication, bool]:
         key = self._validate_key(idempotency_key)
         if not confirm_publish:
-            raise InvalidRequest("CONFIRMATION_REQUIRED", "Confirmá el texto y la foto final antes de publicar.")
+            raise InvalidRequest("CONFIRMATION_REQUIRED", "Confirmá el texto y los adjuntos antes de publicar.")
         fingerprint = f"{draft_id}:{draft_revision}"
 
         latest = self._publications.latest_for_draft(owner_id, draft_id)
@@ -202,8 +203,8 @@ class SocialService:
             if draft.media and not status.can_publish_image:
                 raise Conflict(
                     "IMAGE_UNAVAILABLE",
-                    f"{draft.platform.label} no permite publicar la foto desde la app. "
-                    "Quitá la foto o publicala manualmente.",
+                    f"{draft.platform.label} no permite publicar adjuntos desde la app. "
+                    "Quitá los adjuntos o publicá manualmente.",
                 )
 
             if latest := self._publications.latest_for_draft(owner_id, draft_id):

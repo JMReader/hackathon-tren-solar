@@ -23,14 +23,15 @@ class CoreDraftSource:
     def __init__(self, core: CoreService) -> None:
         self._core = core
 
-    def get(self, owner_id: str, draft_id: str) -> PublishableDraft | None:
+    def get(self, owner_id: str, draft_id: str, *, include_files: bool = True) -> PublishableDraft | None:
         try:
             draft = self._core.get_draft(owner_id, draft_id)
         except ApiError as error:
             if error.http_status == 404:
                 return None
             raise
-        return PublishableDraft.from_handoff(self._core.get_publishable_draft(draft_id, draft.revision))
+        payload = self._core.publication_payload(owner_id, draft, include_files=include_files)
+        return PublishableDraft.from_handoff(payload)
 
 
 class SocialStyleReader:

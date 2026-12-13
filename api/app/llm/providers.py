@@ -5,7 +5,7 @@ import json
 import httpx
 
 from ..config import Settings
-from ..models import ExtractionResult, Fact, Platform, VoiceContext
+from ..models import DraftLength, ExtractionResult, Fact, Platform, VoiceContext
 from .fake import FakeLLM
 from .port import LLMError, LLMPort
 from .prompts import EXTRACT_SYSTEM, draft_system
@@ -16,12 +16,14 @@ XAI_URL = "https://api.x.ai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
-def _draft_user_payload(facts: list[Fact], voice: VoiceContext | None) -> str:
+def _draft_user_payload(platform: Platform, facts: list[Fact], voice: VoiceContext | None) -> str:
+    other_platform = "x" if platform == "linkedin" else "linkedin"
     return json.dumps(
         {
             "facts": [{"id": f.id, "category": f.category, "text": f.text}
                       for f in facts],
-            "voice_context": voice.model_dump() if voice else None,
+            "voice_context": voice.model_dump(
+                exclude={"sample_posts": {other_platform}}) if voice else None,
         },
         ensure_ascii=False,
     )
@@ -67,9 +69,10 @@ class _OpenAICompatible:
             raise LLMError(f"Extracción LLM con forma inválida: {e}") from e
 
     def draft(self, *, platform: Platform, facts: list[Fact],
-              voice: VoiceContext | None, max_chars: int) -> str:
-        data = self._chat_json(draft_system(platform, max_chars),
-                               _draft_user_payload(facts, voice))
+              voice: VoiceContext | None, max_chars: int,
+              length: DraftLength = "medium") -> str:
+        data = self._chat_json(draft_system(platform, max_chars, facts=facts, length=length),
+                               _draft_user_payload(platform, facts, voice))
         body = data.get("body")
         if not isinstance(body, str) or not body.strip():
             raise LLMError("El LLM devolvió un borrador vacío.")
@@ -113,9 +116,10 @@ class _GeminiProvider:
             raise LLMError(f"Extracción Gemini con forma inválida: {e}") from e
 
     def draft(self, *, platform: Platform, facts: list[Fact],
-              voice: VoiceContext | None, max_chars: int) -> str:
-        data = self._chat_json(draft_system(platform, max_chars),
-                               _draft_user_payload(facts, voice))
+              voice: VoiceContext | None, max_chars: int,
+              length: DraftLength = "medium") -> str:
+        data = self._chat_json(draft_system(platform, max_chars, facts=facts, length=length),
+                               _draft_user_payload(platform, facts, voice))
         body = data.get("body")
         if not isinstance(body, str) or not body.strip():
             raise LLMError("Gemini devolvió un borrador vacío.")

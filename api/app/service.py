@@ -92,7 +92,7 @@ class CoreService:
 
     def upload_media(self, session_id: str, data: bytes, filename: str | None,
                      content_type: str | None, alt_text: str | None) -> MediaAsset:
-        return self.media.save_photo(data, filename, content_type, alt_text, session_id)
+        return self.media.save_attachment(data, filename, content_type, alt_text, session_id)
 
     # --- achievements ---
 
@@ -114,6 +114,7 @@ class CoreService:
         bypass_onboarding_gate: bool = False,
         text: str | None = None,
         photo_id: str | None = None,
+        media_ids: list[str] | None = None,
         source_metadata: dict | None = None,
         audio: tuple[bytes, str | None, str | None] | None = None,
         photo: tuple[bytes, str | None, str | None] | None = None,
@@ -121,10 +122,11 @@ class CoreService:
         if not bypass_onboarding_gate:
             self._check_ready(session_id)
         if photo is not None:
-            photo_id = self.media.save_photo(*photo, alt_text=None,
-                                             session_id=session_id).photo_id
-        elif photo_id is not None:
-            self.media.resolve_photo(photo_id, session_id)
+            if media_ids is not None or photo_id:
+                raise bad_request("Usá el archivo o los adjuntos ya subidos.", "invalid_media")
+            photo_id = self.media.save_attachment(*photo, alt_text=None,
+                                                   session_id=session_id).photo_id
+        photo_id, media_ids = self.media.attachments(session_id, photo_id, media_ids)
 
         audio_path: str | None = None
         transcript = (text or "").strip()
@@ -190,7 +192,7 @@ class CoreService:
         status = "failed" if error else "needs_review"
         achievement = Achievement(
             id=new_id("ach"), input_type=input_type, status=status, revision=1,
-            photo_id=photo_id, transcript=transcript, facts=facts,
+            photo_id=photo_id, media_ids=media_ids, transcript=transcript, facts=facts,
             open_questions=questions, suggested_title=suggested_title,
             occurred_on=occurred_on, error=error,
         )
@@ -214,12 +216,8 @@ class CoreService:
         if req.revision != a.revision:
             raise revision_conflict("achievement", req.revision, a.revision)
 
-        if "photo_id" in req.model_fields_set:
-            if req.photo_id is None:
-                a.photo_id = None
-            else:
-                self.media.resolve_photo(req.photo_id, session_id)
-                a.photo_id = req.photo_id
+        if req.model_fields_set & {"photo_id", "media_ids"}:
+            a.photo_id, a.media_ids = self.media.attachments(session_id, req.photo_id, req.media_ids)
 
         stored = {f.id: f for f in a.facts}
         facts: list[Fact] = []
@@ -284,9 +282,14 @@ class CoreService:
         bodies: list[tuple[str, str, int]] = []
         for platform in dict.fromkeys(req.platforms):
             max_chars = MAX_CHARS[platform]
+            target = {
+                "short": {"linkedin": 500, "x": 140},
+                "medium": {"linkedin": 1200, "x": 220},
+            }.get(req.length, MAX_CHARS)[platform]
             try:
                 body = self.llm.draft(platform=platform, facts=a.facts,
-                                      voice=voice, max_chars=max_chars)
+                                      voice=voice, max_chars=target,
+                                      **({"length": req.length} if req.length else {}))
             except LLMError as e:
                 raise ApiError(502, e.code, str(e), retryable=True) from e
             body, dropped = filter_unsupported(body, sources)
@@ -295,7 +298,7 @@ class CoreService:
                                "El borrador no tenía sustento en los hechos "
                                "aprobados. Revisá o agregá hechos y volvé a "
                                "generar.", retryable=False)
-            bodies.append((platform, fit_to_limit(body, max_chars), max_chars))
+            bodies.append((platform, fit_to_limit(body, target), max_chars))
 
         drafts: list[Draft] = []
         for platform, body, max_chars in bodies:
@@ -303,7 +306,7 @@ class CoreService:
             draft = Draft(
                 id=new_id(prefix), achievement_id=a.id,
                 achievement_revision=a.revision, platform=platform, revision=1,
-                status="ready_to_publish", photo_id=a.photo_id, body=body,
+                status="ready_to_publish", photo_id=a.photo_id, media_ids=a.media_ids, body=body,
                 char_count=len(body), max_chars=max_chars,
                 used_fact_ids=[f.id for f in a.facts],
             )
@@ -319,14 +322,6 @@ class CoreService:
     def delete_achievement(self, session_id: str, achievement_id: str) -> None:
         self.get_achievement(session_id, achievement_id)
         self.store.delete_achievement(achievement_id, session_id)
-
-    def photo_file(self, session_id: str, photo_id: str) -> tuple[str, str]:
-        """Foto privada para su dueño: (ruta local, mime)."""
-        asset = self.media.resolve_photo(photo_id, session_id)
-        path = self.media.local_path(photo_id)
-        if not path:
-            raise not_found("media", photo_id)
-        return path, asset.mime_type
 
     def get_draft(self, session_id: str, draft_id: str) -> Draft:
         owner = self.store.draft_session(draft_id)
@@ -344,12 +339,8 @@ class CoreService:
             raise bad_request(
                 f"El texto excede {d.max_chars} caracteres para {d.platform} "
                 f"({len(req.body)}).", code="body_too_long")
-        if "photo_id" in req.model_fields_set:
-            if req.photo_id is None:
-                d.photo_id = None
-            else:
-                self.media.resolve_photo(req.photo_id, session_id)
-                d.photo_id = req.photo_id
+        if req.model_fields_set & {"photo_id", "media_ids"}:
+            d.photo_id, d.media_ids = self.media.attachments(session_id, req.photo_id, req.media_ids)
         d.body = req.body
         d.char_count = len(req.body)
         d.revision += 1
@@ -366,16 +357,21 @@ class CoreService:
             raise not_found("draft", draft_id)
         if expected_revision != d.revision:
             raise revision_conflict("draft", expected_revision, d.revision)
-        media = None
-        if d.photo_id:
-            asset = self.media.resolve_photo(d.photo_id)
-            media = {
+        owner = self.store.draft_session(d.id)
+        if owner is None:
+            raise not_found("draft", d.id)
+        return self.publication_payload(owner, d, include_files=True)
+
+    def publication_payload(self, owner: str, d: Draft, *, include_files: bool) -> PublishableDraft:
+        media = []
+        for asset, ref in self.media.resolve_assets(owner, d.media_ids):
+            media.append({
                 "photo_id": asset.photo_id,
                 "mime_type": asset.mime_type,
-                "local_path": self.media.local_path(d.photo_id) or "",
+                "local_path": (self.media.materialize(ref) or "") if include_files else "",
                 "alt_text": asset.alt_text,
-            }
+            })
         return PublishableDraft(
             draft_id=d.id, draft_revision=d.revision, platform=d.platform,
-            body=d.body, media=media,
+            body=d.body, media=media[0] if media else None, extra_media=media[1:],
         )

@@ -2,10 +2,11 @@ import json
 from typing import Annotated, Callable
 
 from fastapi import APIRouter, Depends, Form, Header, Request, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import ValidationError
 
-from .errors import ApiError
+from .errors import ApiError, not_found
+from .media_validation import MAX_VIDEO_BYTES
 from .models import (
     Achievement,
     ApproveAchievementRequest,
@@ -18,6 +19,9 @@ from .models import (
     LoginRequest,
     LoginResponse,
     MediaAsset,
+    StartVideoUpload,
+    CompleteVideoUpload,
+    VideoUpload,
     SessionCreated,
     SetAuthorProfilePhotoRequest,
     SyncStyleRequest,
@@ -92,17 +96,32 @@ def create_router(
 
     # --- media privada ---
 
+    @router.post("/media/video/start", tags=["media"])
+    def start_video(session_id: Session, req: StartVideoUpload) -> VideoUpload:
+        return service.media.start_video(session_id, req.size_bytes)
+
+    @router.post("/media/video/complete", status_code=201, tags=["media"])
+    def complete_video(session_id: Session, req: CompleteVideoUpload) -> MediaAsset:
+        return service.media.complete_video(session_id, req.photo_id)
+
     @router.post("/media", status_code=201, tags=["media"])
     async def upload_media(session_id: Session, file: UploadFile,
                            alt_text: str | None = Form(None)) -> MediaAsset:
-        data = await file.read()
+        data = await file.read(MAX_VIDEO_BYTES + 1)
         return service.upload_media(session_id, data, file.filename,
                                     file.content_type, alt_text)
 
     @router.get("/media/{photo_id}", tags=["media"], response_class=FileResponse)
-    def get_media(session_id: Session, photo_id: str) -> FileResponse:
-        path, mime = service.photo_file(session_id, photo_id)
-        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+    def get_media(session_id: Session, photo_id: str) -> Response:
+        asset = service.media.resolve_asset(photo_id, session_id)
+        if url := service.media.download_url(asset):
+            return RedirectResponse(url, headers={"Cache-Control": "no-store"})
+        path = service.media.local_path(photo_id)
+        if not path:
+            raise not_found("media", photo_id)
+        return FileResponse(path, media_type=asset.mime_type, headers={
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        })
 
     # --- achievements + drafts ---
 
@@ -120,7 +139,7 @@ def create_router(
         req: CreateAchievementTextRequest = _parse(CreateAchievementTextRequest, body)
         return service.create_achievement(
             session_id=session_id, input_type=req.input_type, text=req.text,
-            photo_id=req.photo_id, source_metadata=req.source_metadata,
+            photo_id=req.photo_id, media_ids=req.media_ids, source_metadata=req.source_metadata,
         )
 
     @router.get("/achievements", tags=["achievements"])
@@ -185,7 +204,12 @@ async def _create_multipart(service: CoreService, session_id: str, form) -> Achi
         return (await item.read(), item.filename, item.content_type)
 
     audio = await _file_tuple("audio")
+    if len(form.getlist("photo")) > 1:
+        raise ApiError(400, "invalid_media", "Para varias fotos usá media_ids.")
     photo = await _file_tuple("photo")
+    media_ids = form.getlist("media_ids")
+    if not all(isinstance(item, str) for item in media_ids):
+        raise ApiError(400, "invalid_media", "Subí los archivos antes de adjuntarlos.")
     text = form.get("text")
     text = str(text) if text else None
 
@@ -197,5 +221,5 @@ async def _create_multipart(service: CoreService, session_id: str, form) -> Achi
                        "input_type='text' necesita `text` de al menos 10 caracteres.")
     return service.create_achievement(
         session_id=session_id, input_type=input_type, text=text,
-        audio=audio, photo=photo,
+        audio=audio, photo=photo, media_ids=media_ids or None,
     )

@@ -83,6 +83,7 @@ class AssistedShare(BaseModel):
     platform: Platform
     text: str
     photo_id: str | None
+    media_ids: list[str] = []
     composer_url: str
     official: bool
     attaches_photo: bool
@@ -111,6 +112,11 @@ class PublishableDraft:
     platform: Platform
     body: str
     media: PublishableMedia | None = None
+    extra_media: tuple[PublishableMedia, ...] = ()
+
+    @property
+    def attachments(self) -> tuple[PublishableMedia, ...]:
+        return (self.media, *self.extra_media) if self.media else ()
 
     @classmethod
     def from_handoff(cls, payload: Mapping[str, Any]) -> PublishableDraft:
@@ -121,6 +127,7 @@ class PublishableDraft:
             platform=Platform(payload["platform"]),
             body=payload["body"],
             media=PublishableMedia(**media) if media else None,
+            extra_media=tuple(PublishableMedia(**item) for item in payload.get("extra_media", [])),
         )
 
 

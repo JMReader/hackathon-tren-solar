@@ -128,7 +128,10 @@ export interface OpenQuestion {
   question: string
 }
 
+export type DraftLength = "short" | "medium" | "long"
+
 export interface Achievement {
+  media_ids?: string[]
   id: string
   input_type: "text" | "audio" | "mcp"
   status: AchievementStatus
@@ -151,6 +154,7 @@ export type DraftStatus =
   | "unknown"
 
 export interface Draft {
+  media_ids?: string[]
   id: string
   achievement_id: string
   achievement_revision: number

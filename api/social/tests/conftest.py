@@ -51,7 +51,7 @@ class FakeAdapter:
 
 
 class DraftsByOwner(dict):
-    def get(self, owner_id: str, draft_id: str) -> PublishableDraft | None:  # type: ignore[override]
+    def get(self, owner_id: str, draft_id: str, *, include_files: bool = True) -> PublishableDraft | None:  # type: ignore[override]
         return super().get((owner_id, draft_id))
 
 

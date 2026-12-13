@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, ImagePlus, Mic, PenLine, RotateCcw, Square } from "lucide-react"
+import { ArrowRight, Mic, PenLine, RotateCcw, Square } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import {
@@ -17,28 +17,25 @@ import { formatDuration, useRecorder } from "@/components/audio/use-recorder"
 import { useSpeechTranscript } from "@/components/audio/use-speech-transcript"
 import { useStreamVolume } from "@/components/audio/use-stream-volume"
 import { seededPeaks, useAudioPeaks } from "@/components/audio/waveform"
-import { Badge, StatusDot } from "@/components/ui/badge"
+import { StatusDot } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@/components/ui/file-input"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { MediaPicker } from "./post-media"
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Textarea } from "@/components/ui/textarea"
 import { apiErrorCode, apiErrorMessage, useCreateAchievement, type CreateAchievementInput } from "@/lib/api/achievements"
 import type { Achievement } from "@/lib/api/types"
-import { fileToPreviewDataUrl, savePhotoPreview } from "@/lib/photo-preview"
 import { cn } from "@/lib/utils"
 import { NeedsOnboarding, PageSkeleton, useAppSession } from "./common"
 import { AppPage, CreateSteps, PageTitle } from "./shell"
 
 const MAX_SECONDS = 120
 const MIN_TEXT = 10
-const MAX_FILE = 10 * 1024 * 1024
 const ON_DARK_SHIMMER =
   "bg-[linear-gradient(100deg,var(--color-on-dark-muted)_35%,var(--color-inverse)_50%,var(--color-on-dark-muted)_65%)] motion-reduce:text-on-dark-muted"
 
 type Mode = "speak" | "write"
-type Photo = { file: File; preview: string }
 
 function useRotating(items: string[], active: boolean, ms = 2400) {
   const [i, setI] = useState(0)
@@ -201,53 +198,6 @@ function Recorder({
   )
 }
 
-function PhotoPicker({ photo, onChange }: { photo: Photo | null; onChange: (p: Photo | null) => void }) {
-  const [error, setError] = useState<string>()
-  return (
-    <Field invalid={Boolean(error)}>
-      <FieldLabel className="flex items-center gap-2">
-        Foto del proyecto <Badge variant="accent">Obligatoria</Badge>
-      </FieldLabel>
-      <FileInput
-        accept="image/jpeg,image/png,image/webp"
-        maxSize={MAX_FILE}
-        onValueChange={async (files) => {
-          const file = files[0]
-          if (!file) return
-          setError(undefined)
-          const preview = await fileToPreviewDataUrl(file, 1600).catch(() => null)
-          if (!preview) return setError("No pudimos leer la imagen. Probá con otra.")
-          onChange({ file, preview })
-        }}
-        onReject={(rejected) => {
-          const reasons = rejected[0]?.reasons ?? []
-          setError(reasons.includes("file-too-large") ? "La imagen no puede superar 10 MB." : "Tiene que ser una imagen JPEG, PNG o WebP.")
-        }}
-      >
-        {photo ? (
-          <Card className="flex-row items-center gap-4 p-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-            <img src={photo.preview} alt="Foto del proyecto" className="size-20 shrink-0 rounded-2xl object-cover" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm text-ink">{photo.file.name}</span>
-              <span className="block text-xs text-ink-muted">Va en los dos posts</span>
-            </span>
-            <FileInputTrigger className="bg-paper text-ink shadow-raised hover:bg-sunken">Cambiar</FileInputTrigger>
-          </Card>
-        ) : (
-          <FileInputDropzone aria-label="Subir foto del proyecto" className="py-8">
-            <ImagePlus aria-hidden className="size-7 text-ink-muted" />
-            <span className="text-sm font-medium text-ink">Arrastrá una foto o tocá para elegir</span>
-            <span className="text-xs text-ink-muted">Una captura, el equipo o el resultado · JPEG, PNG o WebP hasta 10 MB</span>
-            <FileInputTrigger className="mt-1">Elegir foto</FileInputTrigger>
-          </FileInputDropzone>
-        )}
-      </FileInput>
-      {error && <FieldError>{error}</FieldError>}
-    </Field>
-  )
-}
-
 function Processing({ mode }: { mode: Mode }) {
   const message = useRotating(
     mode === "speak"
@@ -278,7 +228,8 @@ export function CreateAchievement() {
   const recorder = useRecorder({ deviceId })
   const [mode, setMode] = useState<Mode>("speak")
   const [text, setText] = useState("")
-  const [photo, setPhoto] = useState<Photo | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const [preparing, setPreparing] = useState(false)
   const [failed, setFailed] = useState<Achievement | null>(null)
 
   if (isLoading || !profile)
@@ -300,19 +251,18 @@ export function CreateAchievement() {
   const hasInput = mode === "speak" ? hasAudio : text.trim().length >= MIN_TEXT
   const missing: string[] = []
   if (!hasInput) missing.push(mode === "speak" ? "grabar tu logro" : `escribir al menos ${MIN_TEXT} caracteres`)
-  if (!photo) missing.push("la foto del proyecto")
+  if (preparing) missing.push("terminar de preparar los archivos")
   const onboardingBlocked = !ready || apiErrorCode(create.error) === "onboarding_incomplete"
 
   async function submit() {
-    if (!photo || !hasInput) return
+    if (preparing || !hasInput) return
     setFailed(null)
     const input: CreateAchievementInput =
       mode === "speak" && recorder.blob
-        ? { kind: "audio", audio: recorder.blob, photo: photo.file }
-        : { kind: "text", text: text.trim(), photo: photo.file }
+        ? { kind: "audio", audio: recorder.blob, files }
+        : { kind: "text", text: text.trim(), files }
     try {
       const achievement = await create.mutateAsync(input)
-      if (achievement.photo_id) savePhotoPreview(achievement.photo_id, photo.preview)
       if (achievement.status === "failed") return setFailed(achievement)
       router.push(`/app/crear/${achievement.id}/revisar`)
     } catch {
@@ -378,7 +328,7 @@ export function CreateAchievement() {
                 </p>
                 <p className="text-[13px] leading-relaxed text-ink-muted">
                   {failed?.error?.message ?? apiErrorMessage(create.error, "Revisá tu conexión e intentá de nuevo.")} No
-                  perdiste nada: tu audio, tu texto y tu foto siguen acá.
+                  perdiste nada: tu relato y tus archivos siguen acá.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="dark" size="sm" onClick={submit}>
@@ -395,7 +345,7 @@ export function CreateAchievement() {
           </div>
 
           <div className="flex flex-col gap-5">
-            <PhotoPicker photo={photo} onChange={setPhoto} />
+            <MediaPicker files={files} onChange={setFiles} busy={preparing} setBusy={setPreparing} />
             <Card variant="muted" className="gap-2 p-5">
               <p className="text-[13px] font-medium text-ink">Qué contar</p>
               <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-ink-muted">

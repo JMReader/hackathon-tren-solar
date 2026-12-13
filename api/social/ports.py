@@ -39,7 +39,7 @@ class SocialAdapter(Protocol):
 
 
 class DraftSource(Protocol):
-    def get(self, owner_id: str, draft_id: str) -> PublishableDraft | None: ...
+    def get(self, owner_id: str, draft_id: str, *, include_files: bool = True) -> PublishableDraft | None: ...
 
 
 class OAuthProvider(Protocol):

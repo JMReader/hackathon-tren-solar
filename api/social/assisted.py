@@ -32,6 +32,6 @@ def composer_url(platform: Platform, text: str) -> str:
 
 def notice(platform: Platform) -> str:
     return (
-        f"Se abre {platform.label} con el texto listo. Adjuntá la foto y tocá Publicar allí. "
+        f"Se abre {platform.label} con el texto listo. Agregá los adjuntos que elegiste y tocá Publicar allí. "
         "Como la publicación ocurre fuera de la app, no podemos confirmar si se publicó."
     )

@@ -29,7 +29,7 @@ class DevDrafts:
         self._drafts: dict[tuple[str, str], PublishableDraft] = {}
         self._media_dir = Path(tempfile.mkdtemp(prefix="tren-solar-media-"))
 
-    def get(self, owner_id: str, draft_id: str) -> PublishableDraft | None:
+    def get(self, owner_id: str, draft_id: str, *, include_files: bool = True) -> PublishableDraft | None:
         return self._drafts.get((owner_id, draft_id))
 
     def create(

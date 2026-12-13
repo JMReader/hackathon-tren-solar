@@ -177,6 +177,8 @@ class Store:
         """Columnas session_id añadidas tras el primer cut; IF NOT EXISTS no altera tablas viejas."""
         for table in ("media", "achievements", "drafts"):
             cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            if table in ("achievements", "drafts") and "media_ids" not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN media_ids TEXT")
             if cols and "session_id" not in cols:
                 conn.execute(
                     f"ALTER TABLE {table} ADD COLUMN session_id TEXT NOT NULL DEFAULT ''"
@@ -324,11 +326,14 @@ class Store:
                                (photo_id,)).fetchone()
         return row["local_path"] if row else None
 
-    def media_session(self, photo_id: str) -> str | None:
+    def owned_media(self, session_id: str, media_ids: list[str]) -> dict[str, tuple[MediaAsset, str]]:
+        placeholders = ",".join("?" for _ in media_ids)
         with self._conn() as conn:
-            row = conn.execute("SELECT session_id FROM media WHERE photo_id=?",
-                               (photo_id,)).fetchone()
-        return row["session_id"] if row else None
+            rows = conn.execute(
+                f"SELECT * FROM media WHERE session_id=? AND photo_id IN ({placeholders})",
+                (session_id, *media_ids),
+            ).fetchall()
+        return {row["photo_id"]: (MediaAsset.model_validate(dict(row)), row["local_path"]) for row in rows}
 
     # --- achievements ---
 
@@ -338,13 +343,13 @@ class Store:
         with self._lock, self._conn() as conn:
             conn.execute(
                 """INSERT OR REPLACE INTO achievements
-                   (id,session_id,input_type,status,revision,photo_id,transcript,facts,
+                   (id,session_id,input_type,status,revision,photo_id,media_ids,transcript,facts,
                     open_questions,suggested_title,occurred_on,error,source_metadata,
                     audio_path,created_at,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     a.id, session_id, a.input_type, a.status, a.revision, a.photo_id,
-                    a.transcript,
+                    json.dumps(a.media_ids), a.transcript,
                     json.dumps([f.model_dump() for f in a.facts], ensure_ascii=False),
                     json.dumps([q.model_dump() for q in a.open_questions], ensure_ascii=False),
                     a.suggested_title, a.occurred_on,
@@ -393,6 +398,8 @@ class Store:
             status=row["status"],
             revision=row["revision"],
             photo_id=row["photo_id"],
+            media_ids=json.loads(row["media_ids"]) if row["media_ids"] is not None else (
+                [row["photo_id"]] if row["photo_id"] else []),
             transcript=row["transcript"],
             facts=json.loads(row["facts"]),
             open_questions=json.loads(row["open_questions"]),
@@ -408,12 +415,13 @@ class Store:
             conn.execute(
                 """INSERT OR REPLACE INTO drafts
                    (id,session_id,achievement_id,achievement_revision,platform,revision,
-                    status,photo_id,body,char_count,max_chars,used_fact_ids,
+                    status,photo_id,media_ids,body,char_count,max_chars,used_fact_ids,
                     created_at,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     d.id, session_id, d.achievement_id, d.achievement_revision, d.platform,
-                    d.revision, d.status, d.photo_id, d.body, d.char_count, d.max_chars,
+                    d.revision, d.status, d.photo_id,
+                    json.dumps(d.media_ids), d.body, d.char_count, d.max_chars,
                     json.dumps(d.used_fact_ids, ensure_ascii=False), now, now,
                 ),
             )
@@ -427,6 +435,8 @@ class Store:
             id=row["id"], achievement_id=row["achievement_id"],
             achievement_revision=row["achievement_revision"], platform=row["platform"],
             revision=row["revision"], status=row["status"], photo_id=row["photo_id"],
+            media_ids=json.loads(row["media_ids"]) if row["media_ids"] is not None else (
+                [row["photo_id"]] if row["photo_id"] else []),
             body=row["body"], char_count=row["char_count"], max_chars=row["max_chars"],
             used_fact_ids=json.loads(row["used_fact_ids"]),
         )
