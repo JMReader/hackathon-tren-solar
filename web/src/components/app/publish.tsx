@@ -196,7 +196,7 @@ function PublishPanel({ draft, publish, editing }: { draft: Draft; publish: Publ
           rel="noreferrer"
           className="inline-flex min-h-11 items-center gap-1.5 self-start text-xs font-medium text-ink-muted hover:text-ink hover:underline"
         >
-          Abrir {net.name} con el texto listo <ExternalLink aria-hidden className="size-3" />
+          Abrir {net.name}{draft.media_ids?.length || draft.photo_id ? " y adjuntar los archivos ahí" : " con el texto listo"} <ExternalLink aria-hidden className="size-3" />
         </a>
       )}
     </div>

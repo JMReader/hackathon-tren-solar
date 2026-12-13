@@ -295,7 +295,7 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
         </p>
         <div className="flex items-center gap-2">
           <Link href="/app/crear" className={cn(buttonStyles({ variant: "ghost" }), "max-sm:px-3")}>
-            <ChevronLeft aria-hidden /> Nuevo logro
+            <ChevronLeft aria-hidden /> <span className="max-sm:sr-only">Nuevo logro</span>
           </Link>
           <AlertDialog>
             <AlertDialogTrigger className={cn(buttonStyles({ variant: "ghost" }), "text-danger max-sm:px-3")} disabled={busy || remove.isPending}>
@@ -326,14 +326,14 @@ function ReviewBody({ achievement, sessionId }: { achievement: Achievement; sess
           ) : (
             <Button
               size="lg"
-              className="ml-auto"
+              className="ml-auto max-sm:px-3"
               disabled={achievement.facts.length === 0 || busy}
               onClick={async () => {
                 const done = await approve.mutateAsync(length).catch(() => null)
                 if (done) router.push(`/app/crear/${achievement.id}/publicar`)
               }}
             >
-              {approve.isPending ? "Armando tus posts…" : "Aprobar y armar posts"}
+              {approve.isPending ? "Armando…" : <><span className="sm:hidden">Armar posts</span><span className="max-sm:hidden">Aprobar y armar posts</span></>}
               {!approve.isPending && <ArrowRight aria-hidden />}
             </Button>
           )}

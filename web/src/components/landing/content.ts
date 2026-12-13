@@ -45,7 +45,7 @@ export const STEPS = [
     n: "01",
     label: "Grabá",
     title: "Contá lo que hiciste, como te salga.",
-    body: "Grabá un audio o escribilo, y sumá una foto del proyecto. No hace falta saber venderte: para eso estamos.",
+    body: "Grabá un audio o escribí lo que hiciste. Podés sumar hasta cuatro fotos o un video del proyecto.",
   },
   {
     n: "02",
