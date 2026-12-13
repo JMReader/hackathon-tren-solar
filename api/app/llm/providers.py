@@ -89,7 +89,7 @@ class _GeminiProvider:
         try:
             resp = httpx.post(
                 url,
-                params={"key": self.api_key},
+                headers={"x-goog-api-key": self.api_key},
                 json={
                     "system_instruction": {"parts": [{"text": system}]},
                     "contents": [{"parts": [{"text": user}]}],
@@ -104,7 +104,7 @@ class _GeminiProvider:
             content = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
             return json.loads(content)
         except httpx.HTTPError as e:
-            raise LLMError(f"Gemini no respondió: {e}") from e
+            raise LLMError("No pudimos conectar con Gemini. Volvé a intentar en un momento.") from e
         except (KeyError, IndexError, json.JSONDecodeError) as e:
             raise LLMError(f"Respuesta Gemini inválida: {e}") from e
 
